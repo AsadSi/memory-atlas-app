@@ -165,7 +165,7 @@ let roLast=''
 function readout(){const z=S.cam.k.toFixed(2),p=`${Math.round(S.cam.x)}, ${Math.round(-S.cam.y)}`;if(z+p===roLast)return;roLast=z+p;$('#ro-zoom').textContent=z;$('#ro-pos').textContent=p}
 
 /* ---------- Camera ---------- */
-function visibleArea(){const left=W>760?(palette.classList.contains('open')?480:S.nav?64:248):16,right=W>760&&S.selected?(Math.min(480,W-32)+40):16,top=70,bottom=80;return {l:left,r:W-right,t:top,b:H-bottom}}
+function visibleArea(){const left=W>760?(palette.classList.contains('open')?480:S.nav?64:222):16,right=W>760&&S.selected?(Math.min(480,W-32)+40):16,top=70,bottom=80;return {l:left,r:W-right,t:top,b:H-bottom}}
 function fitTarget(N=S.nodes.filter(visible)){if(!N.length)return null
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const n of N){x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x);y1=Math.max(y1,n.y)}
   const A=visibleArea(),k=clamp(Math.min((A.r-A.l)/(x1-x0+80),(A.b-A.t)/(y1-y0+80)),.25,1.6)

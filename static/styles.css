@@ -29,6 +29,8 @@
   --ease-drawer:cubic-bezier(.32,.72,0,1);
   --drawer-w:min(480px,calc(100vw - 32px));
   --cut:12px;
+  /* The star shape used everywhere: four points, sides pulled in. Same curve as the canvas stars. */
+  --spark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 0Q10.1 5.9 16 8Q10.1 10.1 8 16Q5.9 10.1 0 8Q5.9 5.9 8 0Z'/%3E%3C/svg%3E");
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font:500 15px/1.4 var(--display);-webkit-font-smoothing:antialiased}
@@ -63,13 +65,13 @@ body.sheet-open .hud-left,body.sheet-open .hud-zoom,body.sheet-open .hud-readout
 .hud-top{top:18px;left:22px;right:22px;z-index:10;display:flex;align-items:center;gap:18px;pointer-events:none}
 .hud-top>*{pointer-events:auto}
 .brand{display:flex;align-items:center;gap:12px;margin-right:auto;user-select:none}
-.brand-mark{width:26px;height:26px;position:relative;flex:none}
-.brand-mark i{position:absolute;inset:8px;background:var(--cyan);box-shadow:0 0 12px var(--cyan);transform:rotate(45deg)}
-.brand-mark::after{content:"";position:absolute;inset:0;border:1px solid var(--cyan);transform:rotate(45deg);opacity:.6;animation:orbit 18s linear infinite}
-@keyframes orbit{to{transform:rotate(405deg)}}
-.brand-name{font:700 20px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;position:relative}
+.brand-mark{width:22px;height:22px;position:relative;flex:none;filter:drop-shadow(0 0 5px var(--cyan))}
+.brand-mark i{position:absolute;inset:2px;background:var(--cyan);-webkit-mask:var(--spark) center/contain no-repeat;mask:var(--spark) center/contain no-repeat}
+.brand-mark::after{content:"";position:absolute;inset:-3px;border:1px dashed var(--cyan);border-radius:50%;opacity:.45;animation:orbit 18s linear infinite}
+@keyframes orbit{to{transform:rotate(360deg)}}
+.brand-name{font:700 15px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;position:relative}
 .brand-name b{color:var(--magenta);text-shadow:0 0 10px rgba(255,42,109,.6);font-weight:700}
-.brand-sub{display:block;font:10px var(--mono);letter-spacing:.2em;color:var(--muted);margin-top:4px}
+.brand-sub{display:block;font:8px var(--mono);letter-spacing:.2em;color:var(--muted);margin-top:4px}
 
 .search-trigger{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:min(440px,44vw);height:38px;padding:0 4px;color:var(--muted);text-align:left;border-bottom:1px solid var(--hair-strong);font:14px var(--mono)}
 .search-trigger:active{transform:translateX(-50%) scale(.97)}
@@ -84,7 +86,7 @@ svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 .btn.ghost{background:none;color:var(--muted)}
 .icon{width:32px;height:32px;display:grid;place-items:center;color:var(--muted);font:20px/1 var(--mono)}
 
-.hud-left{left:22px;top:96px;width:230px;padding:14px 14px 12px;max-height:calc(100vh - 200px);overflow-y:auto;scrollbar-width:none}
+.hud-left{left:22px;top:84px;width:204px;padding:12px 12px 10px;max-height:calc(100vh - 200px);overflow-y:auto;scrollbar-width:none}
 .hud-left>.label{display:flex;justify-content:space-between;margin-bottom:8px}
 .nav-row{align-items:center;gap:8px}
 .nav-row #visible-count{margin-left:auto}
@@ -96,17 +98,17 @@ body.nav-collapsed .nav-row{justify-content:center}
 body.nav-collapsed .kind{grid-template-columns:1fr;justify-items:center}
 @keyframes fade{from{opacity:0}}
 .kinds{display:flex;flex-direction:column}
-.kind{display:grid;grid-template-columns:22px 10px 1fr auto;align-items:center;gap:8px;height:30px;text-align:left;color:var(--text);font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:14px}
-.kind .idx{font:11px var(--mono);color:var(--faint)}
+.kind{display:grid;grid-template-columns:18px 10px 1fr auto;align-items:center;gap:8px;height:24px;text-align:left;color:var(--text);font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:12px}
+.kind .idx{font:9px var(--mono);color:var(--faint)}
 .kind .dot{width:7px;height:7px;background:var(--c);box-shadow:0 0 10px var(--c);transform:rotate(45deg);transition:transform 200ms var(--ease-out),opacity 200ms ease}
-.kind b{font:12px var(--mono);color:var(--c);font-weight:400}
+.kind b{font:10px var(--mono);color:var(--c);font-weight:400}
 .kind.off{color:var(--faint)}
 .kind.off b{color:var(--faint)}
-.kind.off .dot{opacity:.25;transform:rotate(45deg) scale(.7);box-shadow:none}
+.kind.off .dot{opacity:.25;filter:none}
 .kind.solo .name{color:var(--c);text-shadow:0 0 10px var(--c)}
 .meter{height:2px;margin:12px 0 8px;background:var(--faint);display:flex;gap:2px;background:none}
 .meter i{display:block;height:100%;background:var(--c);box-shadow:0 0 6px var(--c);transition:flex-grow 300ms var(--ease-out),opacity 200ms ease}
-.hud-foot{font:11px var(--mono);letter-spacing:.04em;white-space:nowrap;color:var(--muted);text-transform:uppercase}
+.hud-foot{font:9px var(--mono);letter-spacing:.04em;white-space:nowrap;color:var(--muted);text-transform:uppercase}
 
 .hud-readout{left:22px;bottom:22px;padding:6px 10px;font:11px/1.6 var(--mono);letter-spacing:.08em;color:var(--faint);text-transform:uppercase;pointer-events:none}
 .hud-readout b{color:var(--cyan);font-weight:400}
@@ -184,7 +186,7 @@ body.nav-collapsed .kind{grid-template-columns:1fr;justify-items:center}
 .swap{animation:swap-in 240ms var(--ease-out)}
 @keyframes swap-in{from{opacity:0;transform:translateX(10px);filter:blur(2px)}}
 .d-kind{display:flex;align-items:center;gap:10px;font:12px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--c)}
-.d-kind::before{content:"";width:8px;height:8px;background:var(--c);box-shadow:0 0 10px var(--c);transform:rotate(45deg)}
+.d-kind::before{content:"";width:11px;height:11px;background:var(--c);-webkit-mask:var(--spark) center/contain no-repeat;mask:var(--spark) center/contain no-repeat}
 .d-kind span{color:var(--faint)}
 .d-title{font:700 34px/1.02 var(--display);letter-spacing:.01em;text-transform:uppercase;margin:12px 0 10px;overflow-wrap:anywhere;color:#fff;text-shadow:0 0 18px color-mix(in srgb,var(--c) 45%,transparent)}
 .glitch{animation:glitch 320ms steps(2) 1}
@@ -354,13 +356,13 @@ body.sheet-open .match-chip{display:none}
 #pins{margin-bottom:14px}
 #today{margin-top:14px;padding-top:12px;border-top:1px solid var(--hair)}
 #open-daily{font:11px var(--mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
-.pin-row{display:flex;align-items:center;gap:8px;width:100%;height:26px;text-align:left;color:var(--text);font:600 13px var(--display);letter-spacing:.04em}
+.pin-row{display:flex;align-items:center;gap:8px;width:100%;height:22px;text-align:left;color:var(--text);font:600 12px var(--display);letter-spacing:.04em}
 .pin-row i{width:6px;height:6px;flex:none;background:var(--c);transform:rotate(45deg);box-shadow:0 0 6px var(--c)}
 .pin-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .today-row{display:grid;grid-template-columns:16px 1fr;gap:8px;align-items:start;padding:4px 0}
-.today-row button{text-align:left;min-width:0;color:var(--text);font:600 13px/1.25 var(--display)}
+.today-row button{text-align:left;min-width:0;color:var(--text);font:600 12px/1.25 var(--display)}
 .today-row button span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.today-row small{display:block;font:10px var(--mono);letter-spacing:.04em;color:var(--muted);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.today-row small{display:block;font:9px var(--mono);letter-spacing:.04em;color:var(--muted);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .today-row.g-overdue small{color:var(--magenta)}
 .today-row.g-today small{color:var(--yellow)}
 input[type=checkbox]{appearance:none;width:13px;height:13px;margin:3px 0 0;border:1px solid var(--hair-strong);cursor:pointer;display:grid;place-items:center;flex:none}
@@ -389,3 +391,8 @@ input[type=checkbox]:checked::after{content:"";width:5px;height:5px;background:v
 .card.trashed{cursor:default}
 .card.trashed .btn{--cut:6px;align-self:flex-start;height:28px;line-height:28px;padding:0 12px;font-size:12px;margin-top:6px}
 .card.trashed .btn[disabled]{opacity:.4;pointer-events:none}
+
+/* Every small marker is a sparkle: the glow sits on the element, the star shape is a masked ::before so the glow follows it. */
+:is(.kind .dot,.pin-row i,.chip i,.group-head i,.result i,.legend i,.feed-pill i){position:relative;background:none!important;box-shadow:none!important;transform:none!important;filter:drop-shadow(0 0 3px var(--c))}
+:is(.kind .dot,.pin-row i,.chip i,.group-head i,.result i,.legend i,.feed-pill i)::before{content:"";position:absolute;inset:-2px;background:var(--c,var(--faint));-webkit-mask:var(--spark) center/contain no-repeat;mask:var(--spark) center/contain no-repeat}
+.hud-left .label{font-size:10px}
