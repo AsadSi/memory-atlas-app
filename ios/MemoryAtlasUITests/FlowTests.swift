@@ -192,11 +192,13 @@ final class FlowTests: XCTestCase {
         sleep(1)
         snap(app, "notes-2-collection")
         app.buttons["‹ ALL NOTES"].tap()
-        app.scrollViews["notes"].textFields.firstMatch.tap()
+        // One search: the bottom bar filters the Notes page in place.
+        app.buttons["Search"].tap()
         app.typeText("watch list")
         sleep(1)
         snap(app, "notes-3-search-collection")
         XCTAssertTrue(app.staticTexts["WATCH LIST"].exists)
+        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS 'watch naruto'")).firstMatch.isHittable)
     }
 
     /// Works on any vault (empty, 500 notes, the real one): the screens a person sees, for looking at.

@@ -398,11 +398,12 @@ input[type=checkbox]:checked::after{content:"";width:5px;height:5px;background:v
 :is(.kind .dot,.pin-row i,.chip i,.group-head i,.result i,.legend i,.feed-pill i)::before{content:"";position:absolute;inset:-2px;background:var(--c,var(--faint));-webkit-mask:var(--spark) center/contain no-repeat;mask:var(--spark) center/contain no-repeat}
 .hud-left .label{font-size:10px}
 
-/* Notes: your own notes first. Collections are cards; the composer is one box whose first line is the title. */
-.new-note{display:flex;align-items:center;gap:12px;width:100%;margin-top:18px;padding:14px 16px;text-align:left;font:600 18px var(--display);letter-spacing:.04em;color:var(--muted);border-bottom:1px solid var(--hair-strong)}
-.new-note span{color:var(--yellow);font:22px/1 var(--mono);text-shadow:0 0 8px rgba(252,238,10,.5)}
-.new-note kbd{margin-left:auto}
-@media (hover:hover) and (pointer:fine){.new-note:hover{color:var(--text);border-bottom-color:var(--cyan)}}
+/* Notes: your own notes first. One open page: no title, one borderless search line, the map's search hidden. */
+body.notes-view .search-trigger{display:none}
+body.notes-view .sheet-head{border-bottom:0;padding-bottom:0}
+body.notes-view .sheet-head>div:first-child{display:none}
+body.notes-view .sheet-tools{flex:1}
+body.notes-view #library-filter{width:100%;height:48px;border-bottom:0;font:18px var(--mono);padding:0}
 .card.coll .c-title{font-size:20px}
 .card.coll::before{height:26px}
 .back{margin-top:16px;padding:0 4px}

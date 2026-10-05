@@ -378,11 +378,12 @@ cin.addEventListener('keydown',async e=>{if(e.key!=='Enter'||e.shiftKey||e.isCom
 const sheet=$('#sheet'),thumb=$('.tab-thumb'),scrolls={}
 function setView(v){if(S.view!=='atlas')scrolls[S.view]=$('#sheet-body').scrollTop;if(v!==S.view)$('#library-filter').value='';S.view=v
   $$('[role=tab]').forEach(b=>{const on=b.dataset.view===v;b.setAttribute('aria-selected',on);if(on)thumb.style.transform=`translateX(${b.offsetLeft}px)`})
+  document.body.classList.toggle('notes-view',v==='notes')
   const open=v!=='atlas';sheet.classList.toggle('open',open);sheet.setAttribute('aria-hidden',!open);document.body.classList.toggle('sheet-open',open)
   if(!open)return wake()
   $('#sheet-label').textContent=({notes:'Your notes',library:'Library',activity:'Change log',health:'Maintenance'})[v]
   $('#sheet-title').textContent=({notes:'Notes',library:'Everything you know',activity:'Recent changes',health:'Memory health'})[v]
-  $('#library-filter').classList.toggle('hidden',v!=='library'&&v!=='notes');$('#library-filter').placeholder=v==='notes'?'> search notes or a collection…':'> filter…'
+  $('#library-filter').classList.toggle('hidden',v!=='library'&&v!=='notes');$('#library-filter').placeholder=v==='notes'?'> search notes or a collection':'> filter…'
   $('#undo').classList.toggle('hidden',v!=='activity');$('#new-memory').classList.toggle('hidden',v!=='library')
   Promise.resolve(v==='notes'?renderNotes():v==='library'?renderLibrary():v==='activity'?renderActivity():renderHealth()).then(()=>{if(S.view===v)$('#sheet-body').scrollTop=scrolls[v]||0})}
 $$('[role=tab]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)))
@@ -390,11 +391,10 @@ sheet.addEventListener('click',async e=>{const t=e.target.closest('[data-restore
   // Orphan suggestions toggle; "Link selected" links every picked note at once.
   const p=e.target.closest('[data-pick]');if(p){p.setAttribute('aria-pressed',p.getAttribute('aria-pressed')!=='true');p.closest('.acts').querySelector('.primary').disabled=!p.closest('.acts').querySelector('[aria-pressed=true]');return}
   const c=e.target.closest('[data-coll]');if(c){S.collection=c.dataset.coll||null;$('#library-filter').value='';renderNotes();$('#sheet-body').scrollTop=0;return}
-  if(e.target.closest('[data-new-note]'))return openCapture()
   const so=e.target.closest('[data-sort]');if(so){so.disabled=true;try{const r=await post('/api/sort',{});toast(r.sorted?`Sorted ${r.sorted} note${r.sorted===1?'':'s'}.`:'Nothing else fits a collection yet.');await load()}catch(err){toast(err.message);so.disabled=false}return}
   const h=e.target.closest('[data-act]');if(h)return healthAct(h);const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)})
 
-const card=(n,i,_all,meta)=>`<button class="card reveal" data-id="${esc(n.id)}" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${esc((meta||one(n.kind)).toUpperCase())} · ${ago(n.updated_at)}</span></button>`
+const card=(n,i,_all,meta)=>`<button class="card reveal" data-id="${esc(n.id)}" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${meta===''?'':esc((meta||one(n.kind)).toUpperCase())+' · '}${ago(n.updated_at)}</span></button>`
 const group=(k,label,items,c)=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b></div><div class="cards">${items.map(card).join('')}</div>`
 let filterTimer
 async function renderLibrary(){
@@ -409,7 +409,8 @@ $('#library-filter').addEventListener('input',()=>{clearTimeout(filterTimer);fil
 $('#new-memory').addEventListener('click',()=>openEditor())
 
 /* ---------- Notes: your own notes, sorted into collections ---------- */
-const notesGroup=(label,items,c=color('personal'),extra='')=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b>${extra}</div><div class="cards">${items.map((n,i)=>card(n,i,0,n.collection||'Unsorted')).join('')}</div>`
+// Inside one collection the cards don't repeat its name; elsewhere they say where each note is.
+const notesGroup=(label,items,c=color('personal'),extra='',inside=false)=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b>${extra}</div><div class="cards">${items.map((n,i)=>card(n,i,0,inside?'':n.collection||'Unsorted')).join('')}</div>`
 const collCard=([name,items],i)=>`<button class="card coll reveal" data-coll="${esc(name)}" style="--c:${color('personal')};--i:${Math.min(i,24)}"><span class="c-title">${esc(name)}</span><span class="c-ex">${esc(items.slice(0,4).map(n=>n.title).join(' · '))}</span><span class="c-meta">${items.length} NOTE${items.length===1?'':'S'} · ${ago(items[0].updated_at)}</span></button>`
 async function renderNotes(){
   const q=$('#library-filter').value.trim(),body=$('#sheet-body');let mine
@@ -421,15 +422,14 @@ async function renderNotes(){
     try{r=await api('/api/notes?'+new URLSearchParams({q,kind:'personal'}))}catch(e){return toast(e.message)}
     if($('#library-filter').value.trim()!==q)return
     const shown=new Set(named.flatMap(c=>by[c].map(n=>n.id))),rest=r.filter(n=>!shown.has(n.id))
-    body.innerHTML=named.map(c=>notesGroup(c,by[c])).join('')+(rest.length?notesGroup(named.length?'Other matches':`Best matches for “${q}”`,rest,'#00f0ff'):'')||'<div class="empty">No note or collection matches that.</div>';return}
-  if(S.collection){body.innerHTML=`<button class="btn ghost press back" data-coll="">‹ All notes</button>`+notesGroup(S.collection,by[S.collection]||[]);return}
+    body.innerHTML=named.map(c=>notesGroup(c,by[c],undefined,'',true)).join('')+(rest.length?notesGroup(named.length?'Other matches':`Best matches for “${q}”`,rest,'#00f0ff'):'')||'<div class="empty">No note or collection matches that.</div>';return}
+  if(S.collection){body.innerHTML=`<button class="btn ghost press back" data-coll="">‹ All notes</button>`+notesGroup(S.collection,by[S.collection]||[],undefined,'',true);return}
   const today=new Date().toDateString(),fresh=mine.filter(n=>new Date(n.created_at).toDateString()===today),loose=mine.filter(n=>!n.collection)
   const colls=Object.entries(by).sort((a,b)=>b[1][0].updated_at.localeCompare(a[1][0].updated_at))
-  body.innerHTML=`<button class="new-note press" data-new-note><span>+</span>Write a note<kbd>⌥Space</kbd></button>`+
-    (fresh.length?notesGroup('Today',fresh,'#fcee0a'):'')+
+  body.innerHTML=(fresh.length?notesGroup('Today',fresh,'#fcee0a'):'')+
     (colls.length?`<div class="group-head" style="--c:${color('personal')}"><i></i>Collections <b>${colls.length}</b></div><div class="cards">${colls.map(collCard).join('')}</div>`:'')+
     (loose.length?notesGroup('Unsorted',loose,'#6f8597','<button class="press group-act" data-sort>Sort these ›</button>'):'')+
-    (mine.length?'':'<div class="empty">Nothing here yet. Write a note and it finds its own collection.</div>')}
+    (mine.length?'':'<div class="empty">Nothing here yet. Press ⌥Space or + New note; it finds its own collection.</div>')}
 
 async function renderActivity(){let items,bin;try{[items,bin]=await Promise.all([api('/api/revisions'),api('/api/trash')])}catch(e){return toast(e.message)}
   $('#sheet-body').innerHTML=(bin.length?`<div class="group-head" style="--c:#ff2a6d"><i></i>Trash <b>${bin.length}</b></div><div class="cards">${bin.map((n,i)=>`<div class="card trashed reveal" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${esc(one(n.kind).toUpperCase())} · deleted ${ago(n.deleted_at)}</span><button class="btn press" data-restore="${esc(n.id)}">↶ Put back</button></div>`).join('')}</div><div class="group-head" style="--c:#00f0ff"><i></i>History</div>`:'')+(items.length?`<ol class="timeline">${items.map((x,i)=>{const n=S.byId.get(x.note_id);return `<li class="reveal" style="--i:${i};--c:${n?color(n.kind):'#6f8597'}"><span class="mark">${x.action==='undo'?'↶':x.action==='create'?'+':'✦'}</span><div><span class="act">${esc(x.action)}</span>${x.agent?`<span class="who" style="--c:${agentColor(x.agent)}">${esc(x.agent)}</span> `:''}${n?`<button data-id="${esc(x.note_id)}">${esc(x.title||x.note_id)}</button>`:`<span style="color:var(--muted)">${esc(x.title||'Removed memory')}</span>`}</div><time>${new Date(x.changed_at).toLocaleString()}</time></li>`}).join('')}</ol>`:'<div class="empty">Changes saved here or by Claude and Codex show up here, with undo.</div>')}
@@ -548,11 +548,11 @@ $('#zoom-in').addEventListener('click',()=>flyTo(zoomBy(1.4),250))
 $('#zoom-out').addEventListener('click',()=>flyTo(zoomBy(1/1.4),250))
 $('#fit').addEventListener('click',()=>fit())
 document.addEventListener('keydown',e=>{
-  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();palette.classList.contains('open')?closePalette():openPalette();return}
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(S.view==='notes')return $('#library-filter').focus();palette.classList.contains('open')?closePalette():openPalette();return}
   if((e.metaKey||e.ctrlKey)&&e.shiftKey&&e.key.toLowerCase()==='n'){e.preventDefault();openCapture();return}
   if(e.key==='Escape'){if(capture.classList.contains('open'))return closeOverlay(capture);if(palette.classList.contains('open'))return closePalette();if(editing())return closeEditor();if(S.selected||S.note)return closeDrawer();if(S.match)return clearMatch()}
   if(e.target.closest('input,textarea,select'))return
-  if(e.key==='/'){e.preventDefault();openPalette()}
+  if(e.key==='/'){e.preventDefault();S.view==='notes'?$('#library-filter').focus():openPalette()}
   if(e.metaKey||e.ctrlKey||e.altKey)return
   if(e.key==='f')fit()
   if(e.key==='[')setNav(!S.nav)

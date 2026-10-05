@@ -40,7 +40,7 @@ struct RootView: View {
                 SkyView(sky: sky) { hit in tapSky(hit) }
                     .ignoresSafeArea()
                     .opacity(tab == .atlas ? 1 : 0)
-                if tab == .notes { NotesView(open: openNote, write: startNote, toast: { show($0) }).padding(.top, 64).transition(.opacity) }
+                if tab == .notes { NotesView(filter: query, open: { closeSearch(keep: false, clear: false); openNote($0) }, toast: { show($0) }).padding(.top, 64).transition(.opacity) }
                 if tab == .library { LibraryView(hidden: hidden, open: openNote, today: openToday, toast: { show($0) }).padding(.top, 64).transition(.opacity) }
                 if tab == .trash { TrashView(toast: show).padding(.top, 64).transition(.opacity) }
                 VStack(spacing: 0) { topBar; if let kept, !searching, tab == .atlas { keptChip(kept) } }
@@ -50,7 +50,7 @@ struct RootView: View {
                         .ignoresSafeArea().allowsHitTesting(false)
                 }
                 // Tapping anywhere outside an open search or capture closes it.
-                if searching || capturing {
+                if (searching && tab != .notes) || capturing {
                     Color.black.opacity(searching ? 0.25 : 0.4).ignoresSafeArea()
                         .onTapGesture { searching ? closeSearch(keep: false, clear: false) : endCapture(clear: false) }
                         .transition(.opacity)
@@ -69,6 +69,8 @@ struct RootView: View {
         .animation(Neon.easeOut, value: searching)
         .animation(Neon.easeOut, value: capturing)
         .onChange(of: vault.version) { syncSky() }
+        // A search belongs to the tab it was typed on: the Notes filter doesn't follow you to the map.
+        .onChange(of: tab) { if !searching { query = "" } }
         .onChange(of: phase) { if phase == .active { vault.reload() } }
         .sheet(item: $panel) { p in
             Group {
@@ -127,7 +129,7 @@ struct RootView: View {
 
     private func bottom(_ geo: GeometryProxy) -> some View {
         VStack(spacing: 8) {
-            if searching { searchResults(geo).transition(.opacity.combined(with: .offset(y: 10))) }
+            if searching, tab != .notes { searchResults(geo).transition(.opacity.combined(with: .offset(y: 10))) }
             if panel == nil { toastView }
             if capturing { captureBar }
             else if searching { searchField }
@@ -145,7 +147,7 @@ struct RootView: View {
             Button(action: openSearch) {
                 HStack(spacing: 10) {
                     Text(">").font(.mono(16)).foregroundStyle(Neon.cyan)
-                    Text(query.isEmpty ? "search or jump to" : query).font(.mono(14)).foregroundStyle(query.isEmpty ? Neon.muted : Neon.text).lineLimit(1)
+                    Text(query.isEmpty ? (tab == .notes ? "search notes" : "search or jump to") : query).font(.mono(14)).foregroundStyle(query.isEmpty ? Neon.muted : Neon.text).lineLimit(1)
                     Spacer()
                 }
                 .padding(.horizontal, 14).frame(height: 48)
@@ -295,7 +297,7 @@ struct RootView: View {
     private var searchField: some View {
         HStack(spacing: 10) {
             Text(">").font(.mono(18)).foregroundStyle(Neon.cyan).shadow(color: Neon.cyan, radius: 4)
-            TextField("", text: $query, prompt: Text("search your memory").foregroundStyle(Neon.faint))
+            TextField("", text: $query, prompt: Text(tab == .notes ? "search notes or a collection" : "search your memory").foregroundStyle(Neon.faint))
                 .font(.mono(16)).foregroundStyle(Neon.text).focused($searchFocus).autocorrectionDisabled().textInputAutocapitalization(.never)
                 .submitLabel(.search).onSubmit { if !results.isEmpty { closeSearch(keep: true) } }
             Button { closeSearch(keep: false) } label: { Image(systemName: "xmark").foregroundStyle(Neon.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
@@ -363,6 +365,7 @@ struct RootView: View {
 
     /// The stars behind the results light up while you type, and the camera moves to them.
     private func runSearch() {
+        guard tab != .notes else { return }
         results = vault.search(query)
         let ids = Set(results.compactMap { sky.index[$0.id] })
         sky.match = ids.isEmpty ? nil : ids
@@ -492,32 +495,23 @@ struct RootView: View {
 /// Your own notes, sorted into collections: what you read. The rest of the vault is for the AIs.
 struct NotesView: View {
     @Environment(Vault.self) private var vault
+    /// What's typed in the bottom search bar: on this tab it filters the page instead of searching the map.
+    var filter: String
     var open: (String) -> Void
-    var write: () -> Void
     var toast: (String) -> Void = { _ in }
-    @State private var filter = ""
     @State private var collection: String?
 
     var body: some View {
         let mine = vault.notes.filter { $0.kind == .personal }, collections = vault.collections
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                Eyebrow(text: "Your notes").padding(.top, -12)
-                Text("NOTES").font(.display(30, .bold)).tracking(1).foregroundStyle(Neon.text).padding(.top, 2)
-                HStack(spacing: 8) {
-                    Text(">").font(.mono(14)).foregroundStyle(Neon.cyan)
-                    TextField("", text: $filter, prompt: Text("search notes or a collection…").foregroundStyle(Neon.faint)).font(.mono(14)).foregroundStyle(Neon.text)
-                        .autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
-                }
-                .padding(.vertical, 10).overlay(alignment: .bottom) { Rectangle().fill(Neon.hairStrong).frame(height: 1) }
-                .padding(.top, 12)
                 if !vault.loaded {
                     ProgressView().tint(Neon.cyan).frame(maxWidth: .infinity).padding(40)
                 } else if !filter.isEmpty {
                     // A collection's name finds the whole collection: "watch list" lists everything in Watch list.
                     let named = collections.filter { $0.name.localizedCaseInsensitiveContains(filter) }
                     let shown = Set(named.flatMap { $0.notes.map(\.id) })
-                    ForEach(named, id: \.name) { group($0.name, Kind.personal.color, $0.notes) }
+                    ForEach(named, id: \.name) { group($0.name, Kind.personal.color, $0.notes, inside: true) }
                     group(named.isEmpty ? "Best matches" : "Other matches", Neon.cyan, vault.search(filter).filter { $0.kind == .personal && !shown.contains($0.id) })
                     if named.isEmpty, !vault.search(filter).contains(where: { $0.kind == .personal }) {
                         Text("No note or collection matches that.").font(.mono(12)).foregroundStyle(Neon.muted).padding(40).frame(maxWidth: .infinity)
@@ -526,19 +520,9 @@ struct NotesView: View {
                     Button { self.collection = nil } label: {
                         Text("‹ ALL NOTES").font(.display(13, .bold)).tracking(1.6).foregroundStyle(Neon.cyan).frame(minHeight: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(PressStyle()).padding(.top, 8)
-                    group(collection, Kind.personal.color, collections.first { $0.name == collection }?.notes ?? [])
+                    .buttonStyle(PressStyle())
+                    group(collection, Kind.personal.color, collections.first { $0.name == collection }?.notes ?? [], inside: true)
                 } else {
-                    Button(action: write) {
-                        HStack(spacing: 12) {
-                            Text("+").font(.mono(22)).foregroundStyle(Neon.yellow).shadow(color: Neon.yellow.opacity(0.5), radius: 6)
-                            Text("Write a note").font(.display(18)).foregroundStyle(Neon.muted)
-                            Spacer()
-                        }
-                        .padding(.vertical, 14).padding(.horizontal, 4).contentShape(Rectangle())
-                        .overlay(alignment: .bottom) { Rectangle().fill(Neon.hairStrong).frame(height: 1) }
-                    }
-                    .buttonStyle(PressStyle()).padding(.top, 14)
                     group("Today", Neon.yellow, mine.filter { Calendar.current.isDateInToday($0.modified) })
                     if !collections.isEmpty {
                         Section {
@@ -550,7 +534,7 @@ struct NotesView: View {
                     }
                     group("Unsorted", Neon.muted, mine.filter { $0.collection == nil }, action: ("SORT ›", sortUnsorted))
                     if mine.isEmpty {
-                        Text("Nothing here yet. Write a note and it finds its own collection.").font(.mono(12)).foregroundStyle(Neon.muted)
+                        Text("Nothing here yet. Tap + to write a note; it finds its own collection.").font(.mono(12)).foregroundStyle(Neon.muted)
                             .multilineTextAlignment(.center).padding(40).frame(maxWidth: .infinity)
                     }
                 }
@@ -582,12 +566,13 @@ struct NotesView: View {
         catch { toast(error.localizedDescription) }
     }
 
-    @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note], action: (label: String, run: () -> Void)? = nil) -> some View {
+    /// `inside`: the notes of one collection, so their cards don't repeat its name.
+    @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note], inside: Bool = false, action: (label: String, run: () -> Void)? = nil) -> some View {
         if !notes.isEmpty {
             Section {
                 ForEach(notes.map { (key: title + $0.id, note: $0) }, id: \.key) { row in
                     Button { open(row.note.id) } label: {
-                        NoteCard(note: row.note, meta: "\((row.note.collection ?? "Unsorted").uppercased()) · \(ago(row.note.modified))")
+                        NoteCard(note: row.note, meta: inside ? ago(row.note.modified) : "\((row.note.collection ?? "Unsorted").uppercased()) · \(ago(row.note.modified))")
                     }
                     .buttonStyle(PressStyle()).padding(.bottom, 2)
                 }
