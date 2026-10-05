@@ -160,6 +160,7 @@ body.nav-collapsed .kind{grid-template-columns:1fr;justify-items:center}
 .issue .what code{font:12px var(--mono);color:var(--yellow)}
 .issue .notes{display:flex;flex-wrap:wrap;gap:4px 14px}
 .issue .acts{display:flex;flex-wrap:wrap;gap:6px}
+.issue .acts [aria-pressed=true]{color:#0a0a00;background:var(--cyan)}
 .issue .btn{--cut:6px;height:28px;line-height:28px;padding:0 12px;font-size:12px}
 .issue .btn[disabled]{opacity:.4;pointer-events:none}
 

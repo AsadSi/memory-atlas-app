@@ -65,6 +65,13 @@ def test_repath_and_relocate(atlas, tmp_path):
 
 
 @pytest.mark.skipif(not MODELS.exists(), reason="embedding model not installed")
+def test_health_links_several_at_once(atlas):
+    a, b, c = (atlas.save_note({"title": t, "kind": "memory", "body": t, "links": []}) for t in ("alone", "first", "second"))
+    out = atlas.health_action({"action": "link", "source": a["id"], "targets": [b["id"], c["id"]]})
+    assert {x["id"] for x in out["links"]} == {b["id"], c["id"]}
+    with pytest.raises(ValueError): atlas.health_action({"action": "link", "source": a["id"], "targets": []})
+
+
 def test_auto_link_on_create_only(atlas):
     text = "Sourdough bread baking: feed the starter, autolyse the flour and water, stretch and fold, cold proof overnight, bake in a dutch oven at 250C."
     a = atlas.save_note({"title": "Sourdough method", "kind": "personal", "body": text})

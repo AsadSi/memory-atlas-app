@@ -318,7 +318,8 @@ def health_action(data):
     if action == "link":
         a = get_note(data["source"]); db.close()
         if not a: raise ValueError("memory not found")
-        return save_note({"id": a["id"], "title": a["title"], "body": a["body"], "kind": a["kind"], "links": [x["id"] for x in a["editable_links"]] + [data["target"]]})
+        if not data.get("targets"): raise ValueError("pick at least one memory to link")
+        return save_note({"id": a["id"], "title": a["title"], "body": a["body"], "kind": a["kind"], "links": [x["id"] for x in a["editable_links"]] + data["targets"]})
     if action == "repath":
         note = get_note(data["id"]); db.close()
         if not note or data["old"] not in note["body"]: raise ValueError("that path is no longer in the memory")

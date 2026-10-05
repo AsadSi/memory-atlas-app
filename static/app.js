@@ -366,6 +366,8 @@ function setView(v){if(S.view!=='atlas')scrolls[S.view]=$('#sheet-body').scrollT
   Promise.resolve(v==='library'?renderLibrary():v==='activity'?renderActivity():renderHealth()).then(()=>{if(S.view===v)$('#sheet-body').scrollTop=scrolls[v]||0})}
 $$('[role=tab]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)))
 sheet.addEventListener('click',async e=>{const t=e.target.closest('[data-restore]');if(t){t.disabled=true;try{const n=await post('/api/undo',{id:t.dataset.restore});await load();renderActivity();toast(`Put back “${n.title}”.`)}catch(err){toast(err.message);t.disabled=false}return}
+  // Orphan suggestions toggle; "Link selected" links every picked note at once.
+  const p=e.target.closest('[data-pick]');if(p){p.setAttribute('aria-pressed',p.getAttribute('aria-pressed')!=='true');p.closest('.acts').querySelector('.primary').disabled=!p.closest('.acts').querySelector('[aria-pressed=true]');return}
   const h=e.target.closest('[data-act]');if(h)return healthAct(h);const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)})
 
 const card=(n,i)=>`<button class="card reveal" data-id="${esc(n.id)}" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${esc(one(n.kind).toUpperCase())} · ${ago(n.updated_at)}</span></button>`
@@ -396,12 +398,13 @@ function issueHTML(x){
   if(x.type==='duplicate'){const [a,b]=x.notes;return `<div class="issue" style="--c:${c}"><div class="notes">${nlink(a)}${nlink(b)}</div><div class="what">Same type and ${x.score>=.97?`${Math.round(x.score*100)}% alike in meaning`:'the same title'}. Merging keeps one, appends the other's text and moves its links.</div><div class="acts">${act('Keep first, merge second in',{action:'merge',keep:a.id,drop:b.id})}${act('Keep second, merge first in',{action:'merge',keep:b.id,drop:a.id})}${skip('Not duplicates')}</div></div>`}
   if(x.type==='split')return `<div class="issue" style="--c:${c}"><div class="notes">${nlink(x.note)}</div><div class="what">Its sections cover different topics. Split before <code>${esc(x.parts[x.at])}</code> into a new linked memory.</div><div class="acts">${act('Split here',{action:'split',id:x.note.id,at:x.at})}${skip('Keep together')}</div></div>`
   if(x.type==='stale')return `<div class="issue" style="--c:${c}"><div class="notes">${nlink(x.note)}</div><div class="what">${x.paths.map(p=>`<code>${esc(p)}</code>`).join(' ')}</div><div class="acts">${Object.entries(x.fix||{}).map(([o,n])=>act('Moved to '+n,{action:'repath',id:x.note.id,old:o,new:n})).join('')}${skip('Checked, still right')}</div></div>`
-  return `<div class="issue" style="--c:${c}"><div class="notes">${nlink(x.note)}</div><div class="what">${x.suggest.length?'Closest in meaning:':'Nothing similar enough to suggest.'}</div><div class="acts">${x.suggest.map(s=>act('Link to '+s.title,{action:'link',source:x.note.id,target:s.id})).join('')}${skip('Leave alone')}</div></div>`}
+  return `<div class="issue" style="--c:${c}"><div class="notes">${nlink(x.note)}</div><div class="what">${x.suggest.length?'Closest in meaning:':'Nothing similar enough to suggest.'}</div><div class="acts">${x.suggest.map(s=>`<button class="btn press" data-pick="${esc(s.id)}" aria-pressed="false">${esc(s.title)}</button>`).join('')}${x.suggest.length?`<button class="btn press primary" data-act="${esc(JSON.stringify({action:'link',source:x.note.id}))}" disabled>Link selected</button>`:''}${skip('Leave alone')}</div></div>`}
 async function renderHealth(){let items;try{items=await api('/api/health')}catch(e){return toast(e.message)}
   $('#health-count').textContent=items.length||'';if(S.view!=='health')return
   const by={};for(const x of items)(by[x.type]=by[x.type]||[]).push(x)
   $('#sheet-body').innerHTML=items.length?Object.keys(ISSUES).filter(k=>by[k]).map(k=>`<div class="group-head" style="--c:${ISSUES[k][1]}"><i></i>${ISSUES[k][0]} <b>${by[k].length}</b></div><div class="cards">${by[k].map((x,i)=>`<div class="reveal" style="--i:${Math.min(i,24)}">${issueHTML(x)}</div>`).join('')}</div>`).join(''):'<div class="empty">All clear. Nothing needs attention.</div>'}
 async function healthAct(b){const d=JSON.parse(b.dataset.act);b.disabled=true
+  if(d.action==='link')d.targets=[...b.closest('.acts').querySelectorAll('[aria-pressed=true]')].map(p=>p.dataset.pick)
   try{await post('/api/health',d);toast(({dismiss:'Dismissed.',link:'Linked.',merge:'Merged. Undo it from Changes (two steps).',split:'Split into two linked memories.',repath:'Path updated.'})[d.action]);if(d.action!=='dismiss')await load();renderHealth()}
   catch(err){toast(err.message);b.disabled=false}}
 
