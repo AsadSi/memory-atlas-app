@@ -78,6 +78,7 @@ final class FlowTests: XCTestCase {
     @MainActor
     func testTypeFilter() throws {
         let app = launch()
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'ATLAS'")).firstMatch.tap()
         let memories = button(app, "Memories,")
         XCTAssertTrue(memories.waitForExistence(timeout: 3))
         memories.tap()
@@ -121,15 +122,15 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(app.textFields.firstMatch.value as? String, "rules")
         app.buttons["Close search"].tap()
 
-        // Capture: tap away keeps the draft.
-        app.buttons["Capture"].tap()
+        // New note: tap away keeps the draft.
+        app.buttons["New note"].tap()
         app.typeText("half a thought")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
         XCTAssertTrue(keyboardGone(app))
-        XCTAssertTrue(app.buttons["Capture, draft kept"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["New note, draft kept"].waitForExistence(timeout: 2))
         snap(app, "kb-3-capture-draft-kept")
-        app.buttons["Capture, draft kept"].tap()
-        XCTAssertEqual(app.textFields.firstMatch.value as? String, "half a thought")
+        app.buttons["New note, draft kept"].tap()
+        XCTAssertEqual(app.textViews.firstMatch.value as? String, "half a thought")
         app.buttons["Hide keyboard"].tap()
         XCTAssertTrue(keyboardGone(app))
 
@@ -147,8 +148,8 @@ final class FlowTests: XCTestCase {
         // Editor: every field can be left, and the form scrolls with the keyboard up.
         app.buttons.containing(NSPredicate(format: "label CONTAINS 'ATLAS'")).firstMatch.tap()
         sleep(1)
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Capture'")).firstMatch.press(forDuration: 1)
-        app.buttons["New full memory"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'New note'")).firstMatch.press(forDuration: 1)
+        app.buttons["New memory, any type"].tap()
         sleep(1)
         app.typeText("Keyboard test")
         snap(app, "kb-4-editor-title")
@@ -171,6 +172,31 @@ final class FlowTests: XCTestCase {
         snap(app, "kb-8-discard-asks")
         app.buttons["DISCARD?"].tap()
         XCTAssertTrue(app.buttons["Search"].waitForExistence(timeout: 3))
+    }
+
+    /// Writing two notes days apart puts both in one collection, found by its name. Works on an empty vault.
+    @MainActor
+    func testNewNotesSortThemselves() throws {
+        let app = launch()
+        for text in ["watch naruto", "watch one piece"] {
+            button(app, "New note").tap()
+            app.typeText(text)
+            app.buttons["Save note"].tap()
+            sleep(1)
+        }
+        snap(app, "notes-1-saved")
+        let card = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Watch list' AND label CONTAINS 'NOTES'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        XCTAssertTrue(card.label.contains("watch one piece") && card.label.contains("watch naruto"))
+        card.tap()
+        sleep(1)
+        snap(app, "notes-2-collection")
+        app.buttons["‹ ALL NOTES"].tap()
+        app.scrollViews["notes"].textFields.firstMatch.tap()
+        app.typeText("watch list")
+        sleep(1)
+        snap(app, "notes-3-search-collection")
+        XCTAssertTrue(app.staticTexts["WATCH LIST"].exists)
     }
 
     /// Works on any vault (empty, 500 notes, the real one): the screens a person sees, for looking at.

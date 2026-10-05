@@ -261,15 +261,18 @@ final class Vault {
 
     // MARK: Writing
 
-    /// Create or update a memory. `connect` are titles to list in its links block.
+    /// Create or update a memory. `connect` are titles to list in its links block. `collection`: nil keeps where
+    /// the note is (a new personal note sorts itself), "" moves it to Unsorted, anything else moves it there.
     @discardableResult
-    func save(id: String?, title: String, kind: Kind, body: String, connect: [String]) throws -> Note {
+    func save(id: String?, title: String, kind: Kind, body: String, connect: [String], collection: String? = nil) throws -> Note {
         guard let root else { throw VaultError.noVault }
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { throw VaultError.message("A title is required.") }
         let old = id.flatMap { byID[$0] }
         var note = old ?? Note(id: NoteFile.newID(), title: title, kind: kind, body: "", related: [], attachmentBlock: nil, url: root, modified: .now)
         note.title = title; note.kind = kind; note.body = body
+        if let collection { let c = collection.trimmingCharacters(in: .whitespaces); note.collection = c.isEmpty ? nil : c }
+        else if old == nil, kind == .personal { note.collection = Sorter.collection(for: title, among: sorted) }
         let targets = connect.compactMap { t in notes.first { $0.title.caseInsensitiveCompare(t) == .orderedSame && $0.id != note.id } }
         return try store(note, replacing: old, links: targets)
     }
@@ -322,29 +325,31 @@ final class Vault {
         return try update(note, body: lines.joined(separator: "\n"))
     }
 
-    /// atlas.py `capture`: "<memory title>: item" adds a task to that memory, anything else goes on today's note.
+    /// atlas.py `capture`: a new personal note. The first line is its title, the rest its text; it sorts itself.
     @discardableResult
     func capture(_ text: String) throws -> Note {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { throw VaultError.message("Nothing to capture.") }
-        var target: Note?, line = ""
-        if let colon = text.firstIndex(of: ":") {
-            let head = text[..<colon].trimmingCharacters(in: .whitespaces), item = text[text.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            if !item.isEmpty {
-                target = notes.filter { $0.title.caseInsensitiveCompare(head) == .orderedSame && $0.kind != .history && $0.kind != .document }.max { $0.modified < $1.modified }
-                line = "- [ ] \(item)"
-            }
-        }
-        if target == nil {
-            target = try daily()
-            line = "- \(Vault.stamp("HH:mm")) \(text)"
-        }
-        guard let note = target else { throw VaultError.noVault }
-        var lines = note.body.trimmingCharacters(in: CharacterSet(charactersIn: "\n")).components(separatedBy: "\n")
-        let last = lines.lastIndex { $0.range(of: #"^\s*[-*+] "#, options: .regularExpression) != nil }
-        lines.insert(line, at: last.map { $0 + 1 } ?? lines.count)
-        if last == nil, lines.count >= 2, !lines[lines.count - 2].trimmingCharacters(in: .whitespaces).isEmpty { lines.insert("", at: lines.count - 1) }
-        return try update(note, body: lines.joined(separator: "\n") + "\n")
+        guard !text.isEmpty else { throw VaultError.message("Nothing to save.") }
+        let lines = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        let rest = lines.count > 1 ? lines[1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        return try save(id: nil, title: String(lines[0].prefix(180)), kind: .personal, body: rest.isEmpty ? "" : rest + "\n", connect: [])
+    }
+
+    /// Put a note in another collection ("" for Unsorted), keeping its text and links.
+    @discardableResult
+    func move(_ note: Note, to collection: String) throws -> Note {
+        try save(id: note.id, title: note.title, kind: note.kind, body: note.body, connect: connected(note).map(\.title), collection: collection)
+    }
+
+    /// Personal notes already in a collection: what the sorter learns from.
+    var sorted: [(title: String, collection: String)] {
+        notes.compactMap { n in n.kind == .personal ? n.collection.map { (n.title, $0) } : nil }
+    }
+
+    /// Collections of personal notes, the one touched last first; each one's notes newest first.
+    var collections: [(name: String, notes: [Note])] {
+        Dictionary(grouping: notes.filter { $0.kind == .personal && $0.collection != nil }) { $0.collection! }
+            .map { ($0.key, $0.value) }.sorted { $0.notes[0].modified > $1.notes[0].modified }
     }
 
     /// Today's daily note, created if missing.

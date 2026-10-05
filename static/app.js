@@ -39,9 +39,13 @@ function setGraph(g){
   S.byId=new Map(S.nodes.map(n=>[n.id,n]))
   S.edges=g.edges.map(e=>({a:S.byId.get(e.source_id),b:S.byId.get(e.target_id)})).filter(e=>e.a&&e.b)
   S.nodes.forEach(n=>{n.deg=0;n.nbs=new Set()});S.edges.forEach(e=>{e.a.deg++;e.b.deg++;e.a.nbs.add(e.b);e.b.nbs.add(e.a)});S.nodes.forEach(n=>n.nb=n.nbs.size)
-  for(const n of S.nodes){n.r=3+Math.sqrt(n.deg)*1.7
+  // Your own notes are the brighter stars, and each collection gathers into its own small constellation.
+  S.anchor=anchor
+  const colls=[...new Set(S.nodes.filter(n=>n.kind==='personal'&&n.collection).map(n=>n.collection))].sort(),[px,py]=anchor.personal||[0,0]
+  S.coll=Object.fromEntries(colls.map((c,i)=>{const a=i/colls.length*Math.PI*2;return [c,[px+Math.cos(a)*(50+colls.length*16),py+Math.sin(a)*(50+colls.length*16)]]}))
+  for(const n of S.nodes){n.r=3+Math.sqrt(n.deg)*1.7+(n.kind==='personal'?2.2:0)
     if(n.fresh){n.fresh=false;const nb=S.edges.find(e=>(e.a===n&&!e.b.fresh)||(e.b===n&&!e.a.fresh));const src=nb?(nb.a===n?nb.b:nb.a):null
-      const [ax,ay]=src?[src.x,src.y]:anchor[n.kind]||[0,0];n.x=ax+(Math.random()-.5)*14;n.y=ay+(Math.random()-.5)*14}}
+      const [ax,ay]=src?[src.x,src.y]:home(n);n.x=ax+(Math.random()-.5)*14;n.y=ay+(Math.random()-.5)*14}}
   // Re-settle only when stars or links were added or removed; an edited note shouldn't shake the sky.
   S.anchor=anchor;if(S.nodes.some(n=>!old.has(n.id))||S.nodes.length+':'+S.edges.length!==shape)S.alpha=Math.max(S.alpha,.6)
   if(reduced){for(let i=0;i<320;i++)tick();fit(true)}
@@ -58,12 +62,15 @@ function tick(){
   for(const e of S.edges){if(!visible(e.a)||!visible(e.b))continue
     const dx=e.b.x-e.a.x,dy=e.b.y-e.a.y,d=Math.hypot(dx,dy)||1,s=(d-70)/d*a*.5/Math.min(e.a.deg,e.b.deg)
     e.a.vx+=dx*s;e.a.vy+=dy*s;e.b.vx-=dx*s;e.b.vy-=dy*s}
-  for(const n of N){const [ax,ay]=S.anchor[n.kind]||[0,0];const pull=n.deg>2?.008:.05
+  for(const n of N){const [ax,ay]=home(n);const pull=n.deg>2?.008:.05
     n.vx+=(ax-n.x)*pull*a;n.vy+=(ay-n.y)*pull*a
     if(n.pin){n.x=n.pin[0];n.y=n.pin[1];n.vx=n.vy=0;continue}
     n.vx*=.6;n.vy*=.6;n.x+=n.vx;n.y+=n.vy}
   S.alpha+=((S.drag?.node?.3:0)-S.alpha)*.0228
 }
+
+const home=n=>(n.kind==='personal'&&S.coll?.[n.collection])||S.anchor?.[n.kind]||[0,0]
+const constellations=()=>{const by={};for(const n of S.nodes)if(n.kind==='personal'&&n.collection&&n.vis>.01)(by[n.collection]=by[n.collection]||[]).push(n);return by}
 
 function focusSet(){const f=S.hover||S.selected;if(!f)return S.match;const set=new Set([f]);for(const e of S.edges){if(e.a===f)set.add(e.b);if(e.b===f)set.add(e.a)}return set}
 
@@ -108,6 +115,12 @@ function draw(t,dt){
     ctx.beginPath();ctx.moveTo(e.a.x,e.a.y);ctx.lineTo(e.b.x,e.b.y);ctx.stroke()
     if(hot&&!reduced){const from=(S.hover||S.selected)===e.a?e.a:e.b,to=from===e.a?e.b:e.a,p=(t*.00045+((e.a.deg*7+e.b.deg*3)%10)/10)%1
       ctx.globalAlpha=v*Math.sin(p*Math.PI);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(from.x+(to.x-from.x)*p,from.y+(to.y-from.y)*p,1.6/Math.sqrt(k),0,7);ctx.fill()}}
+  // collections: a faint line through each one's stars
+  ctx.setLineDash([3/k,4/k])
+  for(const ns of Object.values(constellations())){if(ns.length<2)continue;ns.sort((a,b)=>a.title.localeCompare(b.title))
+    ctx.globalAlpha=.32*Math.min(...ns.map(n=>n.vis));ctx.strokeStyle=color('personal');ctx.lineWidth=.9/Math.sqrt(k)
+    ctx.beginPath();ns.forEach((n,i)=>i?ctx.lineTo(n.x,n.y):ctx.moveTo(n.x,n.y));ctx.stroke()}
+  ctx.setLineDash([])
   // nodes
   // Glows add up, so stars that sit together light up the sky around them.
   ctx.globalCompositeOperation='lighter'
@@ -123,6 +136,8 @@ function draw(t,dt){
       for(const off of [0,.33,.66]){const q=(p*1.5+off)%1;ctx.globalAlpha=(1-p)*(1-q);ctx.beginPath();ctx.arc(n.x,n.y,r+easeOut(q)*38/k,0,7);ctx.stroke()};busy=true}}
     if(n.ripple){const p=(t-n.ripple)/700;if(p>=1)n.ripple=0;else{ctx.globalAlpha=(1-p)*.8;ctx.strokeStyle=c;ctx.lineWidth=1.5/k;ctx.beginPath();ctx.arc(n.x,n.y,r+easeOut(p)*40/k,0,7);ctx.stroke();busy=true}}}
   ctx.restore()
+  if(k>.45){ctx.font='10px "Share Tech Mono", monospace';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle=color('personal')
+    for(const [c,ns] of Object.entries(constellations())){const [x,y]=toScreen(ns.reduce((a,n)=>a+n.x,0)/ns.length,Math.min(...ns.map(n=>n.y)));ctx.globalAlpha=.75*Math.min(...ns.map(n=>n.vis))*(focus?.3:1);ctx.fillText(c.toUpperCase(),x,y-22)}}
   drawLabels(focus,dt)
   readout()
   ctx.globalAlpha=1
@@ -253,7 +268,7 @@ function renderDrawer(n){
   drawer.style.setProperty('--c',c)
   $('#trail').innerHTML=S.trail.slice(1).reverse().map(id=>{const x=S.byId.get(id);return x?`<button data-id="${esc(id)}" title="${esc(x.title)}">${esc(x.title)}</button><span class="sep">›</span>`:''}).join('')+`<span class="here">${esc(n.title)}</span>`
   $('#drawer-body').innerHTML=`<div class="swap" style="--c:${c}">
-    <div class="d-kind">${esc(one(n.kind))} <span>· ${n.links?.length||0} links</span></div>
+    <div class="d-kind">${esc(one(n.kind))} <span>· ${n.links?.length||0} links</span>${n.kind==='personal'?`<label class="d-coll">in <input id="d-coll" list="collections" value="${esc(n.collection||'')}" placeholder="Unsorted" maxlength="60" spellcheck="false" aria-label="Collection"></label>`:''}</div>
     <h1 class="d-title ${reduced?'':'glitch'}">${esc(n.title)}</h1>
     ${meta.description?`<p class="d-lede">${inline(meta.description)}</p>`:''}
     <div class="d-meta">Updated ${ago(n.updated_at)}${n.written_by?.agent?` by <b style="color:${agentColor(n.written_by.agent)}">${esc(n.written_by.agent==='you'?'you':n.written_by.agent[0].toUpperCase()+n.written_by.agent.slice(1))}</b>`:''}${n.source?' · '+esc(n.source):''}</div>
@@ -276,6 +291,10 @@ drawer.addEventListener('click',e=>{
   const b=e.target.closest('[data-id]');if(b)return select(b.dataset.id)
   const w=e.target.closest('.wiki');if(w){const t=w.dataset.title.toLowerCase(),c=S.nodes.filter(n=>n.title.toLowerCase()===t);const pick=c.find(n=>n.kind===S.note?.kind)||c.find(n=>n.kind!=='history')||c[0];return pick?select(pick.id):toast(`No memory called “${w.dataset.title}” yet.`)}
   if(e.target.id==='open-html'){const url=URL.createObjectURL(new Blob([S.note.body],{type:'text/html'}));open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000)}})
+// The collection is a field you can retype: pick another one or name a new one, and the note moves.
+drawer.addEventListener('change',async e=>{if(e.target.id!=='d-coll'||!S.note)return;const collection=e.target.value.trim(),{id,title,kind,body}=S.note
+  try{S.note=await post('/api/notes',{id,title,kind,body,collection});toast(collection?`Moved to ${collection}.`:'Moved to Unsorted.');await load()}catch(err){toast(err.message)}})
+drawer.addEventListener('keydown',e=>{if(e.target.id==='d-coll'&&e.key==='Enter')e.target.blur()})
 $('#close-drawer').addEventListener('click',()=>editing()?closeEditor():closeDrawer())
 $('#edit').addEventListener('click',()=>S.note&&openEditor(S.note))
 $('#locate').addEventListener('click',()=>{if(!S.selected)return toast('This memory is not on the map.');setView('atlas');focusNode(S.selected)})
@@ -293,9 +312,6 @@ $('#pin').addEventListener('click',async()=>{if(!S.note)return;try{const r=await
 // Reflect a ticked task in the open drawer without re-rendering it (keeps scroll, no title replay).
 function syncTask(line,n){const cb=drawer.querySelector(`input[data-line="${line}"]`);if(!cb)return
   const done=/^\s*[-*+] \[[xX]\]/.test((n.body||'').replace(/\r/g,'').split('\n')[line]||'');cb.checked=done;cb.closest('.task')?.classList.toggle('done',done)}
-// Replace only the note text, e.g. after a capture lands in the open note.
-function refreshProse(n){const el=drawer.querySelector('.prose');if(!el)return renderDrawer(n);const {body}=stripFront(n.body||'')
-  el.innerHTML=markdown(body,(n.body||'').replace(/\r/g,'').split('\n').length-body.replace(/\r/g,'').split('\n').length)}
 async function toggleTask(id,line,box){if(box)box.disabled=true
   try{const n=await post('/api/toggle',{id,line});if(S.note?.id===n.id){S.note=n;syncTask(line,n)}if(box)box.disabled=false;renderToday()}
   catch(e){toast(e.message);if(box){box.disabled=false;box.checked=!box.checked}}}
@@ -347,30 +363,37 @@ function setNav(c){S.nav=c;document.body.classList.toggle('nav-collapsed',c);con
   try{localStorage.setItem('nav',c?'collapsed':'open')}catch{}}
 try{setNav(localStorage.getItem('nav')==='collapsed')}catch{}
 
-/* ---------- Quick capture ---------- */
+/* ---------- New note ---------- */
+// One box: the first line is the title, the lines under it the text. Closing keeps the draft; saving clears it.
 const capture=$('#capture'),cin=$('#capture-input')
-function openCapture(){openOverlay(capture);cin.value='';setTimeout(()=>cin.focus(),20)}
+function openCapture(){openOverlay(capture);grow();setTimeout(()=>cin.focus(),20)}
+function grow(){cin.style.height='auto';cin.style.height=Math.min(cin.scrollHeight,320)+'px'}
 capture.addEventListener('click',e=>{if(e.target===capture)closeOverlay(capture)})
-cin.addEventListener('keydown',async e=>{if(e.key!=='Enter'||!cin.value.trim())return;e.preventDefault()
-  try{const n=await post('/api/capture',{text:cin.value});closeOverlay(capture);toast('Added to '+n.title+'.');if(!S.byId.has(n.id))await load();if(S.note?.id===n.id){S.note=n;refreshProse(n)}renderToday()}catch(err){toast(err.message)}})
+cin.addEventListener('input',grow)
+cin.addEventListener('keydown',async e=>{if(e.key!=='Enter'||e.shiftKey||e.isComposing)return;e.preventDefault();if(!cin.value.trim())return
+  try{const n=await post('/api/capture',{text:cin.value});cin.value='';closeOverlay(capture)
+    toast(n.collection?`Saved to ${n.collection}.`:'Saved. It is in Unsorted for now.',{action:'Open',run:()=>select(n.id)});await load()}catch(err){toast(err.message)}})
 
-/* ---------- Sheet: library + changes ---------- */
+/* ---------- Sheet: notes, library, changes ---------- */
 const sheet=$('#sheet'),thumb=$('.tab-thumb'),scrolls={}
-function setView(v){if(S.view!=='atlas')scrolls[S.view]=$('#sheet-body').scrollTop;S.view=v
+function setView(v){if(S.view!=='atlas')scrolls[S.view]=$('#sheet-body').scrollTop;if(v!==S.view)$('#library-filter').value='';S.view=v
   $$('[role=tab]').forEach(b=>{const on=b.dataset.view===v;b.setAttribute('aria-selected',on);if(on)thumb.style.transform=`translateX(${b.offsetLeft}px)`})
   const open=v!=='atlas';sheet.classList.toggle('open',open);sheet.setAttribute('aria-hidden',!open);document.body.classList.toggle('sheet-open',open)
   if(!open)return wake()
-  $('#sheet-label').textContent=({library:'Library',activity:'Change log',health:'Maintenance'})[v]
-  $('#sheet-title').textContent=({library:'Everything you know',activity:'Recent changes',health:'Memory health'})[v]
-  $('#library-filter').classList.toggle('hidden',v!=='library');$('#undo').classList.toggle('hidden',v!=='activity')
-  Promise.resolve(v==='library'?renderLibrary():v==='activity'?renderActivity():renderHealth()).then(()=>{if(S.view===v)$('#sheet-body').scrollTop=scrolls[v]||0})}
+  $('#sheet-label').textContent=({notes:'Your notes',library:'Library',activity:'Change log',health:'Maintenance'})[v]
+  $('#sheet-title').textContent=({notes:'Notes',library:'Everything you know',activity:'Recent changes',health:'Memory health'})[v]
+  $('#library-filter').classList.toggle('hidden',v!=='library'&&v!=='notes');$('#library-filter').placeholder=v==='notes'?'> search notes or a collection…':'> filter…'
+  $('#undo').classList.toggle('hidden',v!=='activity');$('#new-memory').classList.toggle('hidden',v!=='library')
+  Promise.resolve(v==='notes'?renderNotes():v==='library'?renderLibrary():v==='activity'?renderActivity():renderHealth()).then(()=>{if(S.view===v)$('#sheet-body').scrollTop=scrolls[v]||0})}
 $$('[role=tab]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)))
 sheet.addEventListener('click',async e=>{const t=e.target.closest('[data-restore]');if(t){t.disabled=true;try{const n=await post('/api/undo',{id:t.dataset.restore});await load();renderActivity();toast(`Put back “${n.title}”.`)}catch(err){toast(err.message);t.disabled=false}return}
   // Orphan suggestions toggle; "Link selected" links every picked note at once.
   const p=e.target.closest('[data-pick]');if(p){p.setAttribute('aria-pressed',p.getAttribute('aria-pressed')!=='true');p.closest('.acts').querySelector('.primary').disabled=!p.closest('.acts').querySelector('[aria-pressed=true]');return}
+  const c=e.target.closest('[data-coll]');if(c){S.collection=c.dataset.coll||null;$('#library-filter').value='';renderNotes();$('#sheet-body').scrollTop=0;return}
+  if(e.target.closest('[data-new-note]'))return openCapture()
   const h=e.target.closest('[data-act]');if(h)return healthAct(h);const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)})
 
-const card=(n,i)=>`<button class="card reveal" data-id="${esc(n.id)}" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${esc(one(n.kind).toUpperCase())} · ${ago(n.updated_at)}</span></button>`
+const card=(n,i,_all,meta)=>`<button class="card reveal" data-id="${esc(n.id)}" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${esc((meta||one(n.kind)).toUpperCase())} · ${ago(n.updated_at)}</span></button>`
 const group=(k,label,items,c)=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b></div><div class="cards">${items.map(card).join('')}</div>`
 let filterTimer
 async function renderLibrary(){
@@ -381,7 +404,31 @@ async function renderLibrary(){
   const by={};for(const n of S.notes)(by[n.kind]=by[n.kind]||[]).push(n)
   body.innerHTML=(S.notes.length?group('recent','Recently touched',S.notes.slice(0,4),'#fcee0a'):'<div class="empty">No memories yet. Create one to begin.</div>')+
     Object.keys(by).sort((a,b)=>by[b].length-by[a].length).map(k=>group(k,kindName(k),by[k],color(k))).join('')}
-$('#library-filter').addEventListener('input',()=>{clearTimeout(filterTimer);filterTimer=setTimeout(renderLibrary,140)})
+$('#library-filter').addEventListener('input',()=>{clearTimeout(filterTimer);filterTimer=setTimeout(S.view==='notes'?renderNotes:renderLibrary,140)})
+$('#new-memory').addEventListener('click',()=>openEditor())
+
+/* ---------- Notes: your own notes, sorted into collections ---------- */
+const notesGroup=(label,items,c=color('personal'))=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b></div><div class="cards">${items.map((n,i)=>card(n,i,0,n.collection||'Unsorted')).join('')}</div>`
+const collCard=([name,items],i)=>`<button class="card coll reveal" data-coll="${esc(name)}" style="--c:${color('personal')};--i:${Math.min(i,24)}"><span class="c-title">${esc(name)}</span><span class="c-ex">${esc(items.slice(0,4).map(n=>n.title).join(' · '))}</span><span class="c-meta">${items.length} NOTE${items.length===1?'':'S'} · ${ago(items[0].updated_at)}</span></button>`
+async function renderNotes(){
+  const q=$('#library-filter').value.trim(),body=$('#sheet-body');let mine
+  try{mine=await api('/api/notes?'+new URLSearchParams({kind:'personal',limit:500}))}catch(e){return toast(e.message)}
+  if(S.view!=='notes'||$('#library-filter').value.trim()!==q)return
+  const by={};for(const n of mine)if(n.collection)(by[n.collection]=by[n.collection]||[]).push(n)
+  $('#collections').innerHTML=Object.keys(by).sort().map(c=>`<option value="${esc(c)}">`).join('')
+  if(q){const lq=q.toLowerCase(),named=Object.keys(by).filter(c=>c.toLowerCase().includes(lq));let r
+    try{r=await api('/api/notes?'+new URLSearchParams({q,kind:'personal'}))}catch(e){return toast(e.message)}
+    if($('#library-filter').value.trim()!==q)return
+    const shown=new Set(named.flatMap(c=>by[c].map(n=>n.id))),rest=r.filter(n=>!shown.has(n.id))
+    body.innerHTML=named.map(c=>notesGroup(c,by[c])).join('')+(rest.length?notesGroup(named.length?'Other matches':`Best matches for “${q}”`,rest,'#00f0ff'):'')||'<div class="empty">No note or collection matches that.</div>';return}
+  if(S.collection){body.innerHTML=`<button class="btn ghost press back" data-coll="">‹ All notes</button>`+notesGroup(S.collection,by[S.collection]||[]);return}
+  const today=new Date().toDateString(),fresh=mine.filter(n=>new Date(n.created_at).toDateString()===today),loose=mine.filter(n=>!n.collection)
+  const colls=Object.entries(by).sort((a,b)=>b[1][0].updated_at.localeCompare(a[1][0].updated_at))
+  body.innerHTML=`<button class="new-note press" data-new-note><span>+</span>Write a note<kbd>⌥Space</kbd></button>`+
+    (fresh.length?notesGroup('Today',fresh,'#fcee0a'):'')+
+    (colls.length?`<div class="group-head" style="--c:${color('personal')}"><i></i>Collections <b>${colls.length}</b></div><div class="cards">${colls.map(collCard).join('')}</div>`:'')+
+    (loose.length?notesGroup('Unsorted',loose,'#6f8597'):'')+
+    (mine.length?'':'<div class="empty">Nothing here yet. Write a note and it finds its own collection.</div>')}
 
 async function renderActivity(){let items,bin;try{[items,bin]=await Promise.all([api('/api/revisions'),api('/api/trash')])}catch(e){return toast(e.message)}
   $('#sheet-body').innerHTML=(bin.length?`<div class="group-head" style="--c:#ff2a6d"><i></i>Trash <b>${bin.length}</b></div><div class="cards">${bin.map((n,i)=>`<div class="card trashed reveal" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${esc(one(n.kind).toUpperCase())} · deleted ${ago(n.deleted_at)}</span><button class="btn press" data-restore="${esc(n.id)}">↶ Put back</button></div>`).join('')}</div><div class="group-head" style="--c:#00f0ff"><i></i>History</div>`:'')+(items.length?`<ol class="timeline">${items.map((x,i)=>{const n=S.byId.get(x.note_id);return `<li class="reveal" style="--i:${i};--c:${n?color(n.kind):'#6f8597'}"><span class="mark">${x.action==='undo'?'↶':x.action==='create'?'+':'✦'}</span><div><span class="act">${esc(x.action)}</span>${x.agent?`<span class="who" style="--c:${agentColor(x.agent)}">${esc(x.agent)}</span> `:''}${n?`<button data-id="${esc(x.note_id)}">${esc(x.title||x.note_id)}</button>`:`<span style="color:var(--muted)">${esc(x.title||'Removed memory')}</span>`}</div><time>${new Date(x.changed_at).toLocaleString()}</time></li>`}).join('')}</ol>`:'<div class="empty">Changes saved here or by Claude and Codex show up here, with undo.</div>')}
@@ -470,7 +517,7 @@ const form=$('#memory-form');let dirty=false
 const editing=()=>drawer.classList.contains('editing')
 // Leaving the editor also drops focus from its hidden fields, so the tab and sky shortcuts work again.
 function stopEditing(){drawer.classList.remove('editing');if(form.contains(document.activeElement))document.activeElement.blur()}
-function openEditor(n=null){if(editing()&&dirty)return toast('Unsaved changes. Save or cancel first.');form.reset();$('#note-id').value=n?.id||'';$('#note-title').value=n?.title||'';$('#note-kind').value=n?.kind||'memory';$('#note-body').value=n?.body||''
+function openEditor(n=null){if(editing()&&dirty)return toast('Unsaved changes. Save or cancel first.');form.reset();$('#note-id').value=n?.id||'';$('#note-title').value=n?.title||'';$('#note-kind').value=n?.kind||'memory';$('#note-body').value=n?.body||'';$('#note-collection').value=n?.collection||'';collectionRow()
   $('#note-links').value=n?.editable_links?.map(x=>x.title).join(', ')||'';$('#modal-title').textContent=n?'Edit memory':'New memory'
   if(!n){S.selected=null;S.note=null;$('#trail').innerHTML='<span class="here">New memory</span>';drawer.style.setProperty('--c','#fcee0a')}
   drawer.classList.add('open','editing');drawer.setAttribute('aria-hidden','false');document.body.classList.add('drawer-open');dirty=false
@@ -478,12 +525,16 @@ function openEditor(n=null){if(editing()&&dirty)return toast('Unsaved changes. S
 // The first Cancel with unsaved text only warns; the second discards.
 function closeEditor(){if(dirty){dirty=false;return toast('Unsaved changes. Cancel again to discard.')}stopEditing();if(!S.note)closeDrawer()}
 form.addEventListener('input',()=>dirty=true)
+function collectionRow(){$('#note-collection-row').classList.toggle('hidden',$('#note-kind').value!=='personal')}
+$('#note-kind').addEventListener('change',collectionRow)
 form.addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeEditor()})
 form.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();form.requestSubmit()}})
-$('#new-memory').addEventListener('click',()=>openEditor())
+$('#new-note').addEventListener('click',()=>openCapture())
 $('#memory-form').addEventListener('submit',async e=>{e.preventDefault()
   const links=$('#note-links').value.split(',').map(x=>x.trim()).filter(Boolean)
-  try{const n=await post('/api/notes',{id:$('#note-id').value||undefined,title:$('#note-title').value.trim(),kind:$('#note-kind').value,body:$('#note-body').value,links})
+  // A new note with the collection left empty sorts itself; on an edit, empty means Unsorted.
+  const id=$('#note-id').value||undefined,collection=$('#note-collection').value.trim(),personal=$('#note-kind').value==='personal'
+  try{const n=await post('/api/notes',{id,title:$('#note-title').value.trim(),kind:$('#note-kind').value,body:$('#note-body').value,links,...(personal&&(id||collection)?{collection}:{})})
     stopEditing();dirty=false;await load();await select(n.id);toast('Saved to your shared memory.')}catch(err){toast(err.message)}})
 
 /* ---------- Shell ---------- */
@@ -504,7 +555,7 @@ document.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey)return
   if(e.key==='f')fit()
   if(e.key==='[')setNav(!S.nav)
-  if(/^[1-4]$/.test(e.key))setView(['atlas','library','activity','health'][e.key-1])})
+  if(/^[1-5]$/.test(e.key))setView(['notes','atlas','library','activity','health'][e.key-1])})
 addEventListener('resize',resize)
 
 async function load(){
@@ -512,9 +563,9 @@ async function load(){
     S.notes=notes;S.noteById=new Map(notes.map(n=>[n.id,n]));S.kinds=stats.kinds
     setGraph(graph);renderKinds()
     $('#stat-line').textContent=`${stats.total} nodes // ${stats.edges} links`
-    if(S.view==='library')renderLibrary()
+    if(S.view==='library')renderLibrary();if(S.view==='notes')renderNotes()
     renderHealth();renderPins();renderToday()}
   catch(e){toast('Could not load memory: '+e.message)}}
 
-resize();setView('atlas');pollAI()
+resize();setView('notes');pollAI()
 load().then(()=>{const id=new URLSearchParams(location.search).get('note');if(id){S.autoFit=false;setTimeout(()=>select(id,{push:false}),reduced?0:900)}})

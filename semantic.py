@@ -155,6 +155,14 @@ def neighbours(db, data_dir: Path, note_id, n=2, floor=0.8) -> list[str]:
     return [j for _s, j in nearest(whole.get(note_id), whole, note_id, n, floor)]
 
 
+def closest(db, data_dir: Path, text: str, among: set, floor=0.75):
+    """The id in `among` whose note is most alike in meaning to `text`; None without the model or a close enough match."""
+    if not among or not ensure_index(db, data_dir): return None
+    whole = {i: note_vector(p) for i, p in load_vectors(db).items() if i in among}
+    best = nearest(model(data_dir).embed(text), whole, None, 1, floor)
+    return best[0][1] if best else None
+
+
 SEARCH_ROOTS = ((Path.home() / "Documents" / "code", 3), (Path.home() / "Documents", 2))
 
 

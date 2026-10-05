@@ -27,14 +27,48 @@ def test_toggle_flips_one_task_and_rejects_stale_lines(atlas):
     with pytest.raises(ValueError): atlas.toggle_task(n["id"], 99)
 
 
-def test_capture_routes_to_named_note_or_daily(atlas):
-    atlas.save_note({"title": "watchlist", "kind": "personal", "body": "Shows:\n- [ ] Bleach\n\nMore later."})
-    n = atlas.capture("Watchlist: Frieren")
-    assert n["title"] == "watchlist" and "- [ ] Bleach\n- [ ] Frieren\n\nMore later." in n["body"]
-    d = atlas.capture("call the bank: tomorrow")  # no memory by that name, so it is a daily line
-    assert d["title"] == date.today().isoformat() and "call the bank: tomorrow" in d["body"]
-    assert atlas.daily()["id"] == d["id"]
+def test_sorter_cases_shared_with_the_phone(atlas):
+    import json
+    for case in json.loads((ROOT / "tests" / "sorter_cases.json").read_text()):
+        assert atlas.sort_title(case["title"], [tuple(x) for x in case["notes"]]) == case["expect"], case["why"]
+
+
+def test_new_notes_sort_themselves_and_search_finds_the_collection(atlas):
+    a = atlas.capture("watch naruto")
+    b = atlas.capture("watch one piece\nafter work, maybe")
+    assert (a["kind"], a["collection"], b["collection"]) == ("personal", "Watch list", "Watch list")
+    assert (b["title"], b["body"]) == ("watch one piece", "after work, maybe\n")
+    assert {a["id"], b["id"]} <= {x["id"] for x in atlas.search_notes("watch list")[:2]}
+    # Moving notes teaches the sorter; an edit without a collection keeps the note where it is.
+    for n in (a, b): atlas.save_note({"id": n["id"], "title": n["title"], "kind": "personal", "body": n["body"], "collection": "Anime"})
+    assert atlas.capture("watch frieren")["collection"] == "Anime"
+    assert atlas.save_note({"id": a["id"], "title": "watch naruto", "kind": "personal", "body": "edited"})["collection"] == "Anime"
+    assert atlas.undo_last(a["id"])["collection"] == "Anime" and atlas.capture("nothing to go on")["collection"] is None
+    assert atlas.save_note({"title": "an AI fact", "kind": "memory", "body": "x"})["collection"] is None
     with pytest.raises(ValueError): atlas.capture("  ")
+
+
+def test_collection_round_trips_through_the_file_and_old_files_still_parse(atlas):
+    import base64, json
+    n = atlas.capture("buy milk")
+    path = atlas.vault_note_path(n["id"], n["title"], "personal")
+    assert atlas.parse_vault_note(path)["collection"] == "Shopping"
+    token = base64.urlsafe_b64encode(json.dumps({"id": "n-old", "title": "old", "kind": "personal", "by": "you"}).encode()).decode().rstrip("=")
+    old = path.parent / "old-n-old.md"; old.write_text(f"<!-- memory-atlas:{token} -->\nwritten before collections\n")
+    assert atlas.parse_vault_note(old)["collection"] is None
+
+
+def test_a_phone_note_keeps_its_links_and_is_sorted_on_the_mac(atlas):
+    import base64, json
+    naruto = atlas.capture("watch naruto")
+    target = atlas.vault_note_path(naruto["id"], naruto["title"], "personal")
+    token = base64.urlsafe_b64encode(json.dumps({"id": "n-phone0000001", "title": "watch bleach", "kind": "personal", "by": "you"}).encode()).decode().rstrip("=")
+    phone = target.parent / "watch-bleach-000001.md"
+    phone.write_text(f"<!-- memory-atlas:{token} -->\nfrom the phone\n\n<!-- memory-atlas-links:start -->\n- [[{target.stem}|watch naruto]]\n<!-- memory-atlas-links:end -->\n")
+    got = atlas.get_note("n-phone0000001")
+    assert got["collection"] == "Watch list" and [x["id"] for x in got["links"]] == [naruto["id"]]
+    text = phone.read_text()
+    assert "from the phone" in text and f"[[{target.stem}|watch naruto]]" in text and atlas.parse_vault_note(phone)["collection"] == "Watch list"
 
 
 def test_today_groups_by_due_and_priority(atlas):

@@ -11,7 +11,7 @@ and Codex reach it through the app.
 ```
 
 The app is a native window around the browser UI in `static/`, so both look
-and behave the same (draggable stars, ⌘K search, ⌘N new memory, ⇧⌘O opens the
+and behave the same (draggable stars, ⌘K search, ⌘N new note, ⌥⌘N new memory of any type, ⇧⌘O opens the
 vault in Finder). It uses the same local Python API and SQLite database as the
 Claude/Codex MCP tools, requires macOS 26 or later and Xcode Command Line Tools,
 and starts the local service itself if it is not running. The script builds a
@@ -20,8 +20,17 @@ and starts the local service itself if it is not running. The script builds a
 
 ## Everyday notes
 
-- **Quick capture:** ⌥Space from any app, ⌘⇧N in the window, or the menu-bar ✦. `watchlist: Frieren`
-  adds a task to the memory titled *watchlist*; anything else lands in today's daily note.
+- **Notes first:** the first tab (on the Mac and the iPhone) is your personal notes: Today, your collections, and
+  Unsorted. The rest of the vault is mainly for Claude and Codex and sits in the other tabs.
+- **New note:** ⌥Space from any app, ⌘N in the window, the menu-bar ✦, or + on the iPhone. The first line is the
+  title, the lines under it the text.
+- **Collections sort themselves**, with no AI: a note goes where your notes starting with the same word are
+  ("watch Naruto", then "watch One Piece" → *Watch list*); a few starter words (watch, read, buy, call, visit,
+  cook, learn, idea…) start a collection; otherwise a shared word (≥ 4 letters) with one collection decides; the Mac
+  also tries the closest note in meaning. Moving a note (the collection field in the drawer) teaches the sorter.
+  `Groceries: eggs` goes to an existing *Groceries*. The rules are in `atlas.py` `sort_title` and
+  `ios/MemoryAtlas/Sorter.swift`, both tested against `tests/sorter_cases.json`. The collection is stored in the
+  note's id marker; searching a collection's name lists the whole collection.
 - **Checklists:** tick `- [ ]` tasks straight in the memory drawer.
 - **Due:** the left panel collects open tasks with `due:YYYY-MM-DD` (overdue, today, this week) or a leading `!`.
 - **Pinned:** ★ in the drawer pins a memory to the left panel. *Daily ›* opens today's note, which also shows
@@ -63,7 +72,7 @@ memories.
 ## iPhone app
 
 `ios/` is a SwiftUI app (iOS 18+, `com.example.MemoryAtlas`) that reads and writes the
-same Markdown files directly: read, search, capture, edit, delete and the star map.
+same Markdown files directly: write notes, read, search, edit, delete and the star map.
 In the Library screen, pick the `Memory Atlas` folder in iCloud Drive to share the vault
 with the Mac, Claude and Codex; until you do, it keeps a vault on the phone only.
 

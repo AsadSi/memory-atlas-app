@@ -9,6 +9,7 @@ final class Sky {
         let id: String
         var title: String
         var kind: Kind
+        var collection: String?
         var x = 0.0, y = 0.0, vx = 0.0, vy = 0.0
         var r = 3.0, deg = 0, nb = 0
         var vis = 0.0, f = 1.0, grow = 1.0, la = 0.0
@@ -37,6 +38,8 @@ final class Sky {
     /// Types switched off in the filter: their stars fade out, can't be tapped, and fitting ignores them.
     @ObservationIgnored var hidden: Set<Kind> = []
     @ObservationIgnored private var anchors: [Kind: CGPoint] = [:]
+    /// Where each collection of personal notes gathers: a small ring around the personal constellation.
+    @ObservationIgnored private var collections: [String: CGPoint] = [:]
     @ObservationIgnored private var last = 0.0
     @ObservationIgnored private let background: [(x: Double, y: Double, z: Double, s: Double, p: Double)] =
         (0..<140).map { _ in (.random(in: -1...1), .random(in: -1...1), pow(.random(in: 0...1), 2), .random(in: 0.2...1.3), .random(in: 0...6.28)) }
@@ -57,12 +60,18 @@ final class Sky {
             let a = Double(i - 1) / Double(max(kinds.count - 1, 1)) * .pi * 2 - .pi / 2
             anchors[k] = CGPoint(x: cos(a) * rx, y: sin(a) * ry)
         }
+        let names = Set(notes.compactMap { $0.kind == .personal ? $0.collection : nil }).sorted(), mid = anchors[.personal] ?? .zero
+        let ring = 50 + Double(names.count) * 16
+        collections = Dictionary(uniqueKeysWithValues: names.enumerated().map { i, c in
+            let a = Double(i) / Double(names.count) * .pi * 2
+            return (c, CGPoint(x: mid.x + cos(a) * ring, y: mid.y + sin(a) * ring))
+        })
         let shape = "\(stars.count):\(edges.count)"
         var fresh = Set<String>()
         stars = notes.map { n in
-            if var s = old[n.id] { s.title = n.title; s.kind = n.kind; return s }
+            if var s = old[n.id] { s.title = n.title; s.kind = n.kind; s.collection = n.collection; return s }
             fresh.insert(n.id)
-            return Star(id: n.id, title: n.title, kind: n.kind)
+            return Star(id: n.id, title: n.title, kind: n.kind, collection: n.collection)
         }
         index = Dictionary(stars.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         var pairs = Set<[Int]>()
@@ -71,18 +80,28 @@ final class Sky {
         for i in stars.indices { stars[i].deg = 0; stars[i].nb = 0 }
         for (a, b) in edges { stars[a].deg += 1; stars[b].deg += 1; stars[a].nb += 1; stars[b].nb += 1 }
         for i in stars.indices {
-            stars[i].r = 3 + sqrt(Double(stars[i].deg)) * 1.7
+            // Your own notes are the brighter stars.
+            stars[i].r = 3 + sqrt(Double(stars[i].deg)) * 1.7 + (stars[i].kind == .personal ? 2.2 : 0)
             guard fresh.contains(stars[i].id) else { continue }
             // A new star appears beside a star it links to, or at its constellation's anchor.
             let near = edges.first { ($0.0 == i && !fresh.contains(stars[$0.1].id)) || ($0.1 == i && !fresh.contains(stars[$0.0].id)) }
             let src = near.map { $0.0 == i ? stars[$0.1] : stars[$0.0] }
-            let p = src.map { CGPoint(x: $0.x, y: $0.y) } ?? anchors[stars[i].kind] ?? .zero
+            let p = src.map { CGPoint(x: $0.x, y: $0.y) } ?? home(stars[i])
             stars[i].x = p.x + .random(in: -7...7); stars[i].y = p.y + .random(in: -7...7)
         }
         if !fresh.isEmpty || "\(stars.count):\(edges.count)" != shape { alpha = max(alpha, 0.6) }
         if reduced { for _ in 0..<320 { tick() }; if let f = fitTarget() { cam = f } }
         if let sel = selected, sel >= stars.count { selected = nil }
         wake()
+    }
+
+    private func home(_ s: Star) -> CGPoint {
+        (s.kind == .personal ? s.collection.flatMap { collections[$0] } : nil) ?? anchors[s.kind] ?? .zero
+    }
+
+    /// Visible personal stars, by collection.
+    private var constellations: [String: [Int]] {
+        Dictionary(grouping: stars.indices.filter { stars[$0].kind == .personal && stars[$0].collection != nil && stars[$0].vis > 0.01 }) { stars[$0].collection! }
     }
 
     private func tick() {
@@ -105,7 +124,7 @@ final class Sky {
             stars[ia].vx += dx * s; stars[ia].vy += dy * s; stars[ib].vx -= dx * s; stars[ib].vy -= dy * s
         }
         for i in stars.indices {
-            let anchor = anchors[stars[i].kind] ?? .zero, pull = stars[i].deg > 2 ? 0.008 : 0.05
+            let anchor = home(stars[i]), pull = stars[i].deg > 2 ? 0.008 : 0.05
             stars[i].vx += (anchor.x - stars[i].x) * pull * a; stars[i].vy += (anchor.y - stars[i].y) * pull * a
             stars[i].vx *= 0.6; stars[i].vy *= 0.6
             stars[i].x += stars[i].vx; stars[i].y += stars[i].vy
@@ -254,6 +273,22 @@ final class Sky {
                 ctx.opacity = v * sin(p * .pi)
                 let q = CGPoint(x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p)
                 ctx.fill(Path(ellipseIn: CGRect(x: q.x - 1.6 * sqrt(k), y: q.y - 1.6 * sqrt(k), width: 3.2 * sqrt(k), height: 3.2 * sqrt(k))), with: .color(.white))
+            }
+        }
+
+        // Each collection: a faint dashed line through its stars, and its name above them.
+        let groups = constellations
+        for (name, ids) in groups {
+            let sorted = ids.sorted { stars[$0].title < stars[$1].title }, v = sorted.map { stars[$0].vis }.min() ?? 0
+            if sorted.count > 1 {
+                var line = Path(); line.addLines(sorted.map { toScreen(stars[$0].x, stars[$0].y) })
+                ctx.opacity = 0.32 * v
+                ctx.stroke(line, with: .color(Kind.personal.color), style: StrokeStyle(lineWidth: 0.9 * sqrt(k), dash: [3, 4]))
+            }
+            if k > 0.45 {
+                let top = toScreen(sorted.map { stars[$0].x }.reduce(0, +) / Double(sorted.count), sorted.map { stars[$0].y }.min() ?? 0)
+                ctx.opacity = 0.75 * v * (focus == nil ? 1 : 0.3)
+                ctx.draw(ctx.resolve(Text(name.uppercased()).font(.mono(9)).foregroundColor(Kind.personal.color)), at: CGPoint(x: top.x, y: top.y - 22), anchor: .bottom)
             }
         }
 

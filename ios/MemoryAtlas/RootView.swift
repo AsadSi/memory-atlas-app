@@ -2,8 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Tab: Int, CaseIterable {
-    case atlas, library, trash
-    var title: String { ["Atlas", "Library", "Trash"][rawValue] }
+    case notes, atlas, library, trash
+    var title: String { ["Notes", "Atlas", "Library", "Trash"][rawValue] }
 }
 
 struct Toast: Equatable {
@@ -16,7 +16,7 @@ struct Toast: Equatable {
 struct RootView: View {
     @Environment(Vault.self) private var vault
     @State private var sky = Sky()
-    @State private var tab = Tab.atlas
+    @State private var tab = Tab.notes
     @State private var panel: Panel?
     @State private var detent = PresentationDetent.fraction(0.55)
     @State private var trail: [String] = []
@@ -40,6 +40,7 @@ struct RootView: View {
                 SkyView(sky: sky) { hit in tapSky(hit) }
                     .ignoresSafeArea()
                     .opacity(tab == .atlas ? 1 : 0)
+                if tab == .notes { NotesView(open: openNote, write: startNote).padding(.top, 64).transition(.opacity) }
                 if tab == .library { LibraryView(hidden: hidden, open: openNote, today: openToday, toast: { show($0) }).padding(.top, 64).transition(.opacity) }
                 if tab == .trash { TrashView(toast: show).padding(.top, 64).transition(.opacity) }
                 VStack(spacing: 0) { topBar; if let kept, !searching, tab == .atlas { keptChip(kept) } }
@@ -131,7 +132,7 @@ struct RootView: View {
             if capturing { captureBar }
             else if searching { searchField }
             else {
-                if tab != .trash, kinds.count > 1 { kindsRow }
+                if tab == .atlas || tab == .library, kinds.count > 1 { kindsRow }
                 thumbBar; tabs
             }
         }
@@ -153,15 +154,15 @@ struct RootView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle()).accessibilityLabel("Search")
-            Button { capturing = true; captureFocus = true; haptic(.light) } label: {
+            Button(action: startNote) {
                 Image(systemName: "plus").font(.system(size: 19, weight: .bold)).foregroundStyle(Color(hex: 0x0A0A00))
                     .frame(width: 54, height: 48).background(Neon.yellow, in: Chamfer(cut: 10)).shadow(color: Neon.yellow.opacity(0.35), radius: 10)
                     .overlay(alignment: .topTrailing) { if !captureText.isEmpty { Circle().fill(Neon.magenta).frame(width: 8, height: 8).padding(5) } }
             }
-            .buttonStyle(PressStyle()).accessibilityLabel(captureText.isEmpty ? "Capture" : "Capture, draft kept")
+            .buttonStyle(PressStyle()).accessibilityLabel(captureText.isEmpty ? "New note" : "New note, draft kept")
             .contextMenu {
-                Button("Quick capture", systemImage: "bolt") { capturing = true; captureFocus = true }
-                Button("New full memory", systemImage: "square.and.pencil") { edit(nil) }
+                Button("New note", systemImage: "square.and.pencil") { startNote() }
+                Button("New memory, any type", systemImage: "doc.badge.plus") { edit(nil) }
                 Button("Today's note", systemImage: "calendar") { openToday() }
             }
         }
@@ -259,19 +260,26 @@ struct RootView: View {
         if next != hidden { hidden = next; sky.hidden = next; sky.wake() }
     }
 
+    /// A new note: the first line is its title, the lines under it its text. It sorts itself into a collection.
     private var captureBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Eyebrow(text: "Capture // one line")
+                Eyebrow(text: "New note // first line is the title")
                 Spacer()
-                Button("FULL MEMORY ›") { capturing = false; captureFocus = false; edit(nil) }.font(.mono(10)).foregroundStyle(Neon.cyan)
+                Button("ANY TYPE ›") { capturing = false; captureFocus = false; edit(nil) }.font(.mono(10)).foregroundStyle(Neon.cyan)
             }
-            HStack(spacing: 10) {
-                Text("+").font(.mono(18)).foregroundStyle(Neon.cyan).shadow(color: Neon.cyan, radius: 4)
-                TextField("", text: $captureText, prompt: Text("watchlist: Frieren · or anything for today").foregroundStyle(Neon.faint))
-                    .font(.mono(15)).foregroundStyle(Neon.text).focused($captureFocus).submitLabel(.send)
-                    .onSubmit(capture)
-                Button { endCapture() } label: { Image(systemName: "xmark").foregroundStyle(Neon.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField("", text: $captureText, prompt: Text("watch Frieren").foregroundStyle(Neon.faint), axis: .vertical)
+                    .font(.read(16)).foregroundStyle(Neon.text).focused($captureFocus).lineLimit(1...6)
+                    .padding(.vertical, 11)
+                Button { endCapture() } label: { Image(systemName: "xmark").foregroundStyle(Neon.muted).frame(width: 40, height: 44).contentShape(Rectangle()) }
+                    .accessibilityLabel("Discard note")
+                Button(action: capture) {
+                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(Color(hex: 0x0A0A00))
+                        .frame(width: 44, height: 44).background(Neon.yellow, in: Chamfer(cut: 8))
+                }
+                .buttonStyle(PressStyle()).accessibilityLabel("Save note")
+                .disabled(captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(14).background(Neon.plate, in: Chamfer(cut: 12))
@@ -426,12 +434,14 @@ struct RootView: View {
         do { openNote(try vault.daily().id) } catch { show(error.localizedDescription) }
     }
 
+    private func startNote() { capturing = true; captureFocus = true; haptic(.light) }
+
     private func capture() {
         do {
             let n = try vault.capture(captureText)
             captureText = ""; capturing = false; captureFocus = false
             haptic(.success)
-            show("Added to \(n.title).")
+            show(n.collection.map { "Saved to \($0)." } ?? "Saved. It is in Unsorted for now.", action: "Open") { openNote(n.id) }
         } catch { show(error.localizedDescription) }
     }
 
@@ -474,6 +484,121 @@ struct RootView: View {
             .transition(.opacity.combined(with: .offset(y: 10)))
             .padding(.bottom, 8)
         }
+    }
+}
+
+// MARK: Notes
+
+/// Your own notes, sorted into collections: what you read. The rest of the vault is for the AIs.
+struct NotesView: View {
+    @Environment(Vault.self) private var vault
+    var open: (String) -> Void
+    var write: () -> Void
+    @State private var filter = ""
+    @State private var collection: String?
+
+    var body: some View {
+        let mine = vault.notes.filter { $0.kind == .personal }, collections = vault.collections
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Eyebrow(text: "Your notes").padding(.top, -12)
+                Text("NOTES").font(.display(30, .bold)).tracking(1).foregroundStyle(Neon.text).padding(.top, 2)
+                HStack(spacing: 8) {
+                    Text(">").font(.mono(14)).foregroundStyle(Neon.cyan)
+                    TextField("", text: $filter, prompt: Text("search notes or a collection…").foregroundStyle(Neon.faint)).font(.mono(14)).foregroundStyle(Neon.text)
+                        .autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
+                }
+                .padding(.vertical, 10).overlay(alignment: .bottom) { Rectangle().fill(Neon.hairStrong).frame(height: 1) }
+                .padding(.top, 12)
+                if !vault.loaded {
+                    ProgressView().tint(Neon.cyan).frame(maxWidth: .infinity).padding(40)
+                } else if !filter.isEmpty {
+                    // A collection's name finds the whole collection: "watch list" lists everything in Watch list.
+                    let named = collections.filter { $0.name.localizedCaseInsensitiveContains(filter) }
+                    let shown = Set(named.flatMap { $0.notes.map(\.id) })
+                    ForEach(named, id: \.name) { group($0.name, Kind.personal.color, $0.notes) }
+                    group(named.isEmpty ? "Best matches" : "Other matches", Neon.cyan, vault.search(filter).filter { $0.kind == .personal && !shown.contains($0.id) })
+                    if named.isEmpty, !vault.search(filter).contains(where: { $0.kind == .personal }) {
+                        Text("No note or collection matches that.").font(.mono(12)).foregroundStyle(Neon.muted).padding(40).frame(maxWidth: .infinity)
+                    }
+                } else if let collection {
+                    Button { self.collection = nil } label: {
+                        Text("‹ ALL NOTES").font(.display(13, .bold)).tracking(1.6).foregroundStyle(Neon.cyan).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle()).padding(.top, 8)
+                    group(collection, Kind.personal.color, collections.first { $0.name == collection }?.notes ?? [])
+                } else {
+                    Button(action: write) {
+                        HStack(spacing: 12) {
+                            Text("+").font(.mono(22)).foregroundStyle(Neon.yellow).shadow(color: Neon.yellow.opacity(0.5), radius: 6)
+                            Text("Write a note").font(.display(18)).foregroundStyle(Neon.muted)
+                            Spacer()
+                        }
+                        .padding(.vertical, 14).padding(.horizontal, 4).contentShape(Rectangle())
+                        .overlay(alignment: .bottom) { Rectangle().fill(Neon.hairStrong).frame(height: 1) }
+                    }
+                    .buttonStyle(PressStyle()).padding(.top, 14)
+                    group("Today", Neon.yellow, mine.filter { Calendar.current.isDateInToday($0.modified) })
+                    if !collections.isEmpty {
+                        Section {
+                            ForEach(collections, id: \.name) { c in
+                                Button { collection = c.name; haptic(.selection) } label: { CollectionCard(name: c.name, notes: c.notes) }
+                                    .buttonStyle(PressStyle()).padding(.bottom, 2)
+                            }
+                        } header: { header("Collections", Kind.personal.color, collections.count) }
+                    }
+                    group("Unsorted", Neon.muted, mine.filter { $0.collection == nil })
+                    if mine.isEmpty {
+                        Text("Nothing here yet. Write a note and it finds its own collection.").font(.mono(12)).foregroundStyle(Neon.muted)
+                            .multilineTextAlignment(.center).padding(40).frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 200)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .refreshable { vault.reload() }
+        .accessibilityIdentifier("notes")
+    }
+
+    private func header(_ title: String, _ c: Color, _ count: Int) -> some View {
+        HStack(spacing: 10) {
+            Spark(color: c, size: 9)
+            Text(title.uppercased()).font(.mono(11)).tracking(2).foregroundStyle(c)
+            Text("\(count)").font(.mono(11)).foregroundStyle(Neon.faint)
+            Rectangle().fill(LinearGradient(colors: [c.opacity(0.4), .clear], startPoint: .leading, endPoint: .trailing)).frame(height: 1)
+        }
+        .padding(.top, 26).padding(.bottom, 8)
+    }
+
+    @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note]) -> some View {
+        if !notes.isEmpty {
+            Section {
+                ForEach(notes.map { (key: title + $0.id, note: $0) }, id: \.key) { row in
+                    Button { open(row.note.id) } label: {
+                        NoteCard(note: row.note, meta: "\((row.note.collection ?? "Unsorted").uppercased()) · \(ago(row.note.modified))")
+                    }
+                    .buttonStyle(PressStyle()).padding(.bottom, 2)
+                }
+            } header: { header(title, c, notes.count) }
+        }
+    }
+}
+
+struct CollectionCard: View {
+    var name: String
+    var notes: [Note]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name).font(.display(20, .bold)).foregroundStyle(Neon.text).multilineTextAlignment(.leading)
+            Text(notes.prefix(4).map(\.title).joined(separator: " · ")).font(.read(13)).foregroundStyle(Neon.muted).lineLimit(2).multilineTextAlignment(.leading)
+            Text("\(notes.count) NOTE\(notes.count == 1 ? "" : "S") · \(ago(notes[0].modified))").font(.mono(10)).tracking(0.6).foregroundStyle(Neon.faint)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 11).padding(.leading, 16).padding(.trailing, 8)
+        .overlay(alignment: .topLeading) { Rectangle().fill(Kind.personal.color).frame(width: 2, height: 26).shadow(color: Kind.personal.color, radius: 4).padding(.top, 13) }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 

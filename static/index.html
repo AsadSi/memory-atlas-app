@@ -16,7 +16,7 @@
     <button class="search-trigger press" id="open-palette" aria-label="Search memories">
       <span class="prompt">&gt;</span><span class="text">search or jump to<span class="caret" aria-hidden="true"></span></span><kbd>⌘K</kbd>
     </button>
-    <button class="btn primary press" id="new-memory"><span aria-hidden="true">+</span><span class="wide">New memory</span></button>
+    <button class="btn primary press" id="new-note"><span aria-hidden="true">+</span><span class="wide">New note</span></button>
   </header>
   <div class="hud match-chip hidden" id="match-chip"><span id="match-text"></span><button class="press" id="match-clear" aria-label="Clear search highlight">×</button></div>
 
@@ -37,10 +37,11 @@
   <div class="hud hud-bottom">
     <div class="tabs" role="tablist" aria-label="View">
       <span class="tab-thumb" aria-hidden="true"></span>
-      <button role="tab" class="press" data-view="atlas" aria-selected="true"><span class="num">01</span>Atlas</button>
-      <button role="tab" class="press" data-view="library" aria-selected="false"><span class="num">02</span>Library</button>
-      <button role="tab" class="press" data-view="activity" aria-selected="false"><span class="num">03</span>Changes</button>
-      <button role="tab" class="press" data-view="health" aria-selected="false"><span class="num">04</span>Health<sup id="health-count"></sup></button>
+      <button role="tab" class="press" data-view="notes" aria-selected="true"><span class="num">01</span>Notes</button>
+      <button role="tab" class="press" data-view="atlas" aria-selected="false"><span class="num">02</span>Atlas</button>
+      <button role="tab" class="press" data-view="library" aria-selected="false"><span class="num">03</span>Library</button>
+      <button role="tab" class="press" data-view="activity" aria-selected="false"><span class="num">04</span>Changes</button>
+      <button role="tab" class="press" data-view="health" aria-selected="false"><span class="num">05</span>Health<sup id="health-count"></sup></button>
     </div>
   </div>
 
@@ -77,6 +78,7 @@
       <input type="hidden" id="note-id">
       <label>Title<input id="note-title" required maxlength="180" placeholder="A clear name for this memory"></label>
       <label>Type<select id="note-kind"><option value="memory">Memory</option><option value="personal">Personal note</option><option value="rule">Rule</option><option value="playbook">Playbook</option><option value="history">History</option><option value="note">Note</option></select></label>
+      <label id="note-collection-row">Collection<input id="note-collection" list="collections" maxlength="60" placeholder="Empty sorts it for you" spellcheck="false"></label>
       <label class="grow">What should be remembered?<textarea id="note-body" placeholder="Write the useful, durable context…"></textarea></label>
       <label>Connect to<input id="note-links" placeholder="Memory titles, separated by commas"></label>
       <div class="editor-actions"><button type="button" class="btn ghost press" data-close>Cancel</button><button type="submit" class="btn primary press">Save <kbd>⌘↵</kbd></button></div>
@@ -90,6 +92,7 @@
         <div class="sheet-tools">
           <input id="library-filter" type="search" placeholder="> filter…" autocomplete="off" spellcheck="false">
           <button id="undo" class="btn press hidden">↶ Undo latest</button>
+          <button id="new-memory" class="btn press hidden">+ New memory</button>
         </div>
       </div>
       <div id="sheet-body" class="sheet-body"></div>
@@ -105,11 +108,13 @@
   </div>
 
   <div id="capture" class="overlay" aria-hidden="true">
-    <div class="palette terminal" role="dialog" aria-label="Quick capture">
-      <div class="terminal-bar"><span>Capture <b>//</b> one line</span><span>↵ save · esc</span></div>
-      <div class="palette-input"><span class="prompt">+</span><input id="capture-input" placeholder="watchlist: Frieren   ·   or anything for today's note" autocomplete="off" spellcheck="false"></div>
+    <div class="palette terminal" role="dialog" aria-label="New note">
+      <div class="terminal-bar"><span>New note <b>//</b> the first line is its title</span><span>↵ save · ⇧↵ new line · esc</span></div>
+      <div class="palette-input composer"><span class="prompt">+</span><textarea id="capture-input" rows="1" placeholder="watch Frieren" spellcheck="true"></textarea></div>
+      <div class="terminal-bar composer-foot"><span>It sorts itself into a collection</span></div>
     </div>
   </div>
+  <datalist id="collections"></datalist>
 
   <div id="toast" class="toast" role="status"></div>
   <script src="/static/app.js"></script>

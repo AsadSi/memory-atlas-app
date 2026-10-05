@@ -19,10 +19,10 @@ struct MemoryAtlasApp: App {
         .windowStyle(.titleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("New Memory") { service.run("document.getElementById('new-memory').click()") }
+                Button("New Note") { service.run("openCapture()") }
                     .keyboardShortcut("n", modifiers: .command)
-                Button("Quick Capture") { service.run("openCapture()") }
-                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("New Memory") { service.run("openEditor()") }
+                    .keyboardShortcut("n", modifiers: [.command, .option])
             }
             CommandGroup(after: .textEditing) {
                 Button("Search Memories") { service.run("openPalette()") }
@@ -45,14 +45,14 @@ struct MemoryAtlasApp: App {
     }
 }
 
-/// Menu-bar capture: one line, saved without opening the window.
+/// Menu-bar note: one line becomes a new note, sorted into a collection without opening the window.
 struct CaptureMenu: View {
     @State private var text = ""
-    @State private var status = "watchlist: Frieren · or anything for today's note"
+    @State private var status = "It sorts itself: \"watch Frieren\" goes to Watch list"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Capture a line", text: $text)
+            TextField("New note", text: $text)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { Task { await save() } }
             Text(status).font(.caption).foregroundStyle(.secondary)
@@ -70,13 +70,13 @@ struct CaptureMenu: View {
         do {
             let (data, _) = try await URLSession.shared.data(for: request)
             let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-            if let title = json?["title"] as? String { status = "Added to \(title)"; text = "" }
+            if json?["title"] is String { status = (json?["collection"] as? String).map { "Saved to \($0)" } ?? "Saved in Unsorted"; text = "" }
             else { status = json?["error"] as? String ?? "Could not save" }
         } catch { status = "Memory Atlas service isn't running" }
     }
 }
 
-/// ⌥Space from any app opens quick capture. Carbon hot keys need no Accessibility permission.
+/// ⌥Space from any app opens a new note. Carbon hot keys need no Accessibility permission.
 @MainActor
 enum GlobalHotKey {
     static var action: (() -> Void)?

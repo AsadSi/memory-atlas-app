@@ -13,8 +13,10 @@
 		3BB0D789A596AD553EE2B39A /* rajdhani-700.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AC7FB6DAA52B6AF95B5E6266 /* rajdhani-700.ttf */; };
 		42D9541C7910ED0CDD76D716 /* switzer-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9C1483CCB2709676CF843329 /* switzer-400.ttf */; };
 		43455CCDC1A6804F99AA3607 /* MemoryAtlasApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 533C27D3AC50E7A408A11576 /* MemoryAtlasApp.swift */; };
+		540F5E4847E692DF8DE5460A /* Sorter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3199EB7A83D87E827669572A /* Sorter.swift */; };
 		55AD3D6631ED5D639F417297 /* sharetechmono-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4803A8D40448CFAC725A5C47 /* sharetechmono-400.ttf */; };
 		5C00F034DE23358FBBDFC0B2 /* Panels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C937CCF680CC1CF2C1152B /* Panels.swift */; };
+		711F8DD51FAA9EF9DED245B3 /* sorter_cases.json in Resources */ = {isa = PBXBuildFile; fileRef = 238115876935EB491BE1FBAF /* sorter_cases.json */; };
 		79A787DF9C51C6F9F9967087 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBCD13CE592DDAF85FD7CEB5 /* RootView.swift */; };
 		B79A67B30D91B32F0C73762C /* FlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AAFD4EA6E3293A1212F4E7D /* FlowTests.swift */; };
 		BAB7994E5A62800249CF36EA /* switzer-600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3021C1CF13AA3B6BB3A6C56A /* switzer-600.ttf */; };
@@ -47,7 +49,9 @@
 /* Begin PBXFileReference section */
 		117188B2174E429F61E2C422 /* NoteFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteFileTests.swift; sourceTree = "<group>"; };
 		12B1DFEEA5AAC339368154B4 /* MemoryAtlasUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MemoryAtlasUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		238115876935EB491BE1FBAF /* sorter_cases.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = sorter_cases.json; sourceTree = "<group>"; };
 		3021C1CF13AA3B6BB3A6C56A /* switzer-600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "switzer-600.ttf"; sourceTree = "<group>"; };
+		3199EB7A83D87E827669572A /* Sorter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sorter.swift; sourceTree = "<group>"; };
 		340E9C37F1D97BE6EB19C63D /* Vault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vault.swift; sourceTree = "<group>"; };
 		4803A8D40448CFAC725A5C47 /* sharetechmono-400.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "sharetechmono-400.ttf"; sourceTree = "<group>"; };
 		5210CE98015678C980B1A25E /* Markdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markdown.swift; sourceTree = "<group>"; };
@@ -81,11 +85,20 @@
 				E2C937CCF680CC1CF2C1152B /* Panels.swift */,
 				DBCD13CE592DDAF85FD7CEB5 /* RootView.swift */,
 				D3B15BFE13DF4F50E8B6FB0B /* Sky.swift */,
+				3199EB7A83D87E827669572A /* Sorter.swift */,
 				B4D0208F1F6C63DE913C8D58 /* Theme.swift */,
 				340E9C37F1D97BE6EB19C63D /* Vault.swift */,
 				AEC908DF94AF50E0B43E0A31 /* Fonts */,
 			);
 			path = MemoryAtlas;
+			sourceTree = "<group>";
+		};
+		15D5C97D34F40FD5411A91DE /* tests */ = {
+			isa = PBXGroup;
+			children = (
+				238115876935EB491BE1FBAF /* sorter_cases.json */,
+			);
+			path = tests;
 			sourceTree = "<group>";
 		};
 		1BC1EB67B87AE5C7A6C65FC1 /* MemoryAtlasUITests */ = {
@@ -120,9 +133,19 @@
 			path = Fonts;
 			sourceTree = "<group>";
 		};
+		CFEA510865FFAE9C61E11DA5 /* memory-atlas */ = {
+			isa = PBXGroup;
+			children = (
+				15D5C97D34F40FD5411A91DE /* tests */,
+			);
+			name = "memory-atlas";
+			path = ..;
+			sourceTree = "<group>";
+		};
 		D1FEFF1E68DF92CAC2CC1020 = {
 			isa = PBXGroup;
 			children = (
+				CFEA510865FFAE9C61E11DA5 /* memory-atlas */,
 				03CCD8D37F5B46D2652774AA /* MemoryAtlas */,
 				F1B30D8C98640F506397980F /* MemoryAtlasTests */,
 				1BC1EB67B87AE5C7A6C65FC1 /* MemoryAtlasUITests */,
@@ -146,6 +169,7 @@
 			buildConfigurationList = 774A97EB7F2024EA8B9BE5AF /* Build configuration list for PBXNativeTarget "MemoryAtlasTests" */;
 			buildPhases = (
 				AC13957ECDFB213FB5E14871 /* Sources */,
+				8AB58A8D6D0033C41BF69501 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -250,6 +274,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		8AB58A8D6D0033C41BF69501 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				711F8DD51FAA9EF9DED245B3 /* sorter_cases.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -279,6 +311,7 @@
 				5C00F034DE23358FBBDFC0B2 /* Panels.swift in Sources */,
 				79A787DF9C51C6F9F9967087 /* RootView.swift in Sources */,
 				34AFEC3035A7B58F92EDE231 /* Sky.swift in Sources */,
+				540F5E4847E692DF8DE5460A /* Sorter.swift in Sources */,
 				E9A5BCFB271BA1F8D72CF5D1 /* Theme.swift in Sources */,
 				C75C97B7627A8E2C1495C41B /* Vault.swift in Sources */,
 			);

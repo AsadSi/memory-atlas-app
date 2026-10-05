@@ -75,20 +75,48 @@ final class NoteFileTests: XCTestCase {
         XCTAssertTrue(vault.trash.isEmpty)
     }
 
-    func testCaptureGoesToNamedNoteOrToday() throws {
+    /// The same cases atlas.py is tested on, so the phone and the Mac sort a note alike.
+    func testSorterMatchesTheMac() throws {
+        struct Case: Decodable { let why: String; let notes: [[String]]; let title: String; let expect: String? }
+        let file = try XCTUnwrap(Bundle(for: NoteFileTests.self).url(forResource: "sorter_cases", withExtension: "json"))
+        for c in try JSONDecoder().decode([Case].self, from: Data(contentsOf: file)) {
+            XCTAssertEqual(Sorter.collection(for: c.title, among: c.notes.map { ($0[0], $0[1]) }), c.expect, c.why)
+        }
+    }
+
+    func testNewNotesSortThemselvesAndKeepTheirCollection() throws {
         let vault = Vault()
         vault.open(at: dir)
-        try vault.save(id: nil, title: "watchlist", kind: .personal, body: "Shows:\n- [ ] Bleach\n\nMore later.", connect: [])
-        let w = try vault.capture("Watchlist: Frieren")
-        XCTAssertTrue(w.body.contains("- [ ] Bleach\n- [ ] Frieren\n\nMore later."))
-        let d = try vault.capture("call the bank")
-        XCTAssertEqual(d.title, Vault.stamp("yyyy-MM-dd"))
-        XCTAssertTrue(d.body.contains("call the bank"))
-        let more = try vault.link(vault.byID[w.id]!, to: [d, d])
-        XCTAssertEqual(vault.connected(more).map(\.id), [d.id])
-        XCTAssertTrue(vault.byID[w.id]!.body.contains("- [ ] Frieren"))
-        let ticked = try vault.toggleTask(vault.byID[w.id]!, line: 2)
-        XCTAssertTrue(ticked.body.contains("- [x] Frieren"))
+        let a = try vault.capture("watch naruto")
+        let b = try vault.capture("watch one piece\nafter work")
+        XCTAssertEqual([a.kind, b.kind], [.personal, .personal])
+        XCTAssertEqual([a.collection, b.collection], ["Watch list", "Watch list"])
+        XCTAssertEqual(b.body, "after work\n")
+        XCTAssertEqual(vault.collections.map(\.name), ["Watch list"])
+        // The collection is in the file, so the Mac (and a reload) sees it.
+        vault.open(at: dir)
+        XCTAssertEqual(vault.byID[a.id]?.collection, "Watch list")
+        // Moving teaches the sorter; editing the text keeps the note where it is; "" is Unsorted.
+        for n in [a, b] { try vault.move(vault.byID[n.id]!, to: "Anime") }
+        XCTAssertEqual(try vault.capture("watch frieren").collection, "Anime")
+        XCTAssertEqual(try vault.update(vault.byID[a.id]!, body: "edited").collection, "Anime")
+        XCTAssertNil(try vault.move(vault.byID[a.id]!, to: "").collection)
+        XCTAssertNil(try vault.capture("random thought").collection)
+        XCTAssertNil(try vault.save(id: nil, title: "watch this", kind: .memory, body: "", connect: []).collection)
+        XCTAssertThrowsError(try vault.capture("  "))
+        // Links and tasks still work on a note made this way.
+        let more = try vault.link(vault.byID[b.id]!, to: [a, a])
+        XCTAssertEqual(vault.connected(more).map(\.id), [a.id])
+        XCTAssertEqual(vault.byID[b.id]?.collection, "Anime")
+    }
+
+    func testReadsTheCollectionTheMacWrites() {
+        // {"id": "n-1", "title": "watch naruto", "kind": "personal", "by": "claude", "collection": "Watch list"} as atlas.py encodes it.
+        let token = Data(#"{"id": "n-1", "title": "watch naruto", "kind": "personal", "by": "claude", "collection": "Watch list"}"#.utf8)
+            .base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        let n = NoteFile.parse("<!-- memory-atlas:\(token) -->\nx\n", url: dir.appendingPathComponent("Personal/watch-naruto-n-1.md"), vault: dir, modified: .now)
+        XCTAssertEqual(n.collection, "Watch list")
+        XCTAssertNil(NoteFile.parse(macFile, url: dir.appendingPathComponent("Memories/a.md"), vault: dir, modified: .now).collection)
     }
 
     /// atlas.py `today_tasks`: overdue, today, within a week, or `!`; the due tag and `!` are left out of the text.

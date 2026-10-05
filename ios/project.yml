@@ -42,7 +42,11 @@ targets:
   MemoryAtlasTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [MemoryAtlasTests]
+    sources:
+      - MemoryAtlasTests
+      # The sorter cases atlas.py is tested on; bundled, as the simulator may not read the repo folder.
+      - path: ../tests/sorter_cases.json
+        buildPhase: resources
     dependencies:
       - target: MemoryAtlas
     settings:

@@ -27,6 +27,8 @@ struct NotePanel: View {
     @State private var armed = false
     @State private var preview: URL?
     @State private var linking = false
+    @State private var naming = false
+    @State private var newName = ""
 
     var body: some View {
         if let note = vault.byID[id] {
@@ -59,6 +61,7 @@ struct NotePanel: View {
                             Spark(color: c, size: 11)
                             Text(note.kind.single.uppercased()).font(.mono(11)).tracking(2).foregroundStyle(c)
                             Text("· \(links.count) LINKS").font(.mono(11)).tracking(2).foregroundStyle(Neon.faint)
+                            if note.kind == .personal { Spacer(minLength: 4); collectionMenu(note) }
                         }
                         Text(note.title.uppercased())
                             .font(.display(30, .bold)).foregroundStyle(.white)
@@ -112,6 +115,11 @@ struct NotePanel: View {
                 })
             }
             .onChange(of: id) { armed = false }
+            .alert("New collection", isPresented: $naming) {
+                TextField("Name", text: $newName)
+                Button("Cancel", role: .cancel) {}
+                Button("Move") { move(note, to: newName) }
+            }
             .quickLookPreview($preview)
             .sheet(isPresented: $linking) {
                 LinkPicker(note: note, toast: toast)
@@ -121,6 +129,31 @@ struct NotePanel: View {
         } else {
             VStack { Spacer(); Text("That memory no longer exists.").font(.mono(12)).foregroundStyle(Neon.muted); Spacer() }
         }
+    }
+
+    /// Where the note is sorted; pick another collection or name a new one, and it moves.
+    private func collectionMenu(_ note: Note) -> some View {
+        Menu {
+            ForEach(vault.collections.map(\.name).sorted(), id: \.self) { name in
+                Button { move(note, to: name) } label: { if name == note.collection { Label(name, systemImage: "checkmark") } else { Text(name) } }
+            }
+            Button("Unsorted") { move(note, to: "") }
+            Button("New collection…", systemImage: "plus") { newName = ""; naming = true }
+        } label: {
+            HStack(spacing: 4) {
+                Text("IN \((note.collection ?? "Unsorted").uppercased())").lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+            }
+            .font(.mono(11)).tracking(1.2).foregroundStyle(Kind.personal.color).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Collection: \(note.collection ?? "Unsorted")")
+    }
+
+    private func move(_ note: Note, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard name != (note.collection ?? "") else { return }
+        do { try vault.move(note, to: name); haptic(.success); toast(name.isEmpty ? "Moved to Unsorted." : "Moved to \(name).") }
+        catch { toast(error.localizedDescription) }
     }
 
     private func trailView(_ note: Note) -> some View {
@@ -163,13 +196,14 @@ struct EditorPanel: View {
     @State private var kind = Kind.memory
     @State private var bodyText = ""
     @State private var connect = ""
+    @State private var collection = ""
     @State private var original = ""
     @State private var armed = false
     @FocusState private var focus: Field?
     enum Field { case title, body, connect }
 
     private var dirty: Bool { snapshot != original }
-    private var snapshot: String { [title, kind.rawValue, bodyText, connect].joined(separator: "\u{1F}") }
+    private var snapshot: String { [title, kind.rawValue, bodyText, connect, collection].joined(separator: "\u{1F}") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -197,6 +231,12 @@ struct EditorPanel: View {
                         field("Type") {
                             Picker("Type", selection: $kind) { ForEach(Kind.writable) { Text($0.single).tag($0) } }
                                 .pickerStyle(.menu).tint(Neon.text).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if kind == .personal {
+                            field("Collection") {
+                                TextField("", text: $collection, prompt: Text("Empty sorts it for you").foregroundStyle(Neon.faint))
+                                    .autocorrectionDisabled().submitLabel(.next).onSubmit { focus = .body }
+                            }
                         }
                         VStack(alignment: .leading, spacing: 6) {
                             Eyebrow(text: "What should be remembered?")
@@ -243,7 +283,7 @@ struct EditorPanel: View {
 
     private func load() {
         if let id, let n = vault.byID[id] {
-            title = n.title; kind = n.kind; bodyText = n.body
+            title = n.title; kind = n.kind; bodyText = n.body; collection = n.collection ?? ""
             connect = vault.connected(n).map(\.title).joined(separator: ", ")
         }
         original = snapshot
@@ -260,7 +300,9 @@ struct EditorPanel: View {
 
     private func save() {
         let titles = connect.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        do { done(try vault.save(id: id, title: title, kind: kind, body: bodyText, connect: titles)) }
+        // A new note with the collection left empty sorts itself; on an edit, empty means Unsorted.
+        let c: String? = kind == .personal && (id != nil || !collection.isEmpty) ? collection : nil
+        do { done(try vault.save(id: id, title: title, kind: kind, body: bodyText, connect: titles, collection: c)) }
         catch { toast(error.localizedDescription) }
     }
 }

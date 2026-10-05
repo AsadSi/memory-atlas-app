@@ -1,0 +1,13 @@
+[
+  {"why": "a starter word makes the first collection", "notes": [], "title": "watch naruto", "expect": "Watch list"},
+  {"why": "the next one joins it", "notes": [["watch naruto", "Watch list"]], "title": "watch one piece", "expect": "Watch list"},
+  {"why": "filler words before the lead word are skipped", "notes": [], "title": "I want to watch Frieren", "expect": "Watch list"},
+  {"why": "a note you moved teaches its lead word", "notes": [["Watch Naruto", "Anime"]], "title": "watch one piece", "expect": "Anime"},
+  {"why": "the collection most notes with that word are in wins", "notes": [["Watch Naruto", "Anime"], ["watch the game", "Plans"], ["watch bleach", "Anime"]], "title": "watch frieren", "expect": "Anime"},
+  {"why": "a shared word finds the collection", "notes": [["Watch Naruto", "Watch list"]], "title": "Naruto episode 5", "expect": "Watch list"},
+  {"why": "a shared word in two collections is too unsure", "notes": [["Watch Naruto", "A"], ["Play Naruto", "B"]], "title": "Naruto fan art", "expect": null},
+  {"why": "a collection's name before a colon", "notes": [["milk", "Groceries"]], "title": "groceries: eggs", "expect": "Groceries"},
+  {"why": "buy is a starter word", "notes": [], "title": "Buy milk", "expect": "Shopping"},
+  {"why": "learning works for any language", "notes": [["Besøg mormor", "Familie"]], "title": "besøg moster", "expect": "Familie"},
+  {"why": "nothing to go on", "notes": [["watch naruto", "Watch list"]], "title": "random thought", "expect": null}
+]

@@ -17,8 +17,10 @@ struct Note: Identifiable, Hashable {
     var modified: Date
     /// Who last wrote the file, from the id marker: "claude", "codex" or "you". Older files don't say.
     var by: String? = nil
+    /// The group a personal note is sorted into, like "Watch list". nil: Unsorted.
+    var collection: String? = nil
 
-    static func == (a: Note, b: Note) -> Bool { a.id == b.id && a.modified == b.modified && a.body == b.body && a.title == b.title }
+    static func == (a: Note, b: Note) -> Bool { a.id == b.id && a.modified == b.modified && a.body == b.body && a.title == b.title && a.collection == b.collection }
     func hash(into h: inout Hasher) { h.combine(id) }
 
     var excerpt: String { NoteFile.excerpt(body) }
@@ -61,12 +63,14 @@ enum NoteFile {
         // A file without a marker gets an id from its place in the vault; saving it writes the marker.
         let relative = url.path.replacingOccurrences(of: vault.path + "/", with: "")
         let id = meta["id"] ?? "n-" + sha1(relative).prefix(14)
-        return Note(id: id, title: title, kind: kind, body: text, related: related, attachmentBlock: attachmentBlock, url: url, modified: modified, by: meta["by"])
+        return Note(id: id, title: title, kind: kind, body: text, related: related, attachmentBlock: attachmentBlock, url: url, modified: modified, by: meta["by"], collection: meta["collection"].flatMap { $0.isEmpty ? nil : $0 })
     }
 
     /// The file text for a note. `links` are the notes it connects to; they are written as paths relative to `url`.
     static func render(_ note: Note, links: [Note], at url: URL, vault: URL) -> String {
-        let json = try! JSONSerialization.data(withJSONObject: ["id": note.id, "title": note.title, "kind": note.kind.rawValue, "by": "you"], options: [.sortedKeys])
+        var meta = ["id": note.id, "title": note.title, "kind": note.kind.rawValue, "by": "you"]
+        if let c = note.collection { meta["collection"] = c }
+        let json = try! JSONSerialization.data(withJSONObject: meta, options: [.sortedKeys])
         let encoded = json.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         let metaLine = "<!-- memory-atlas:\(encoded) -->"
         var body = note.body
