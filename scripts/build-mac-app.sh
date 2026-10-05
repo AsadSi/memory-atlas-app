@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$DIR"
 swift build --disable-sandbox -c release --product MemoryAtlas -debug-info-format none
 APP="$DIR/dist/Memory Atlas.app"

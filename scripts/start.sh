@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 OPEN_BROWSER=1
 if [ "${1:-}" = "--no-open" ]; then OPEN_BROWSER=0; fi
 PID_FILE="$HOME/Documents/Memory Atlas/memory-atlas.pid"

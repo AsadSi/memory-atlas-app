@@ -115,7 +115,7 @@ final class AtlasService: ObservableObject {
         error = nil
         if await healthy() { ready = true; return }
         guard let script = Bundle.main.url(forResource: "atlas", withExtension: "py") else {
-            error = "Memory Atlas service isn't running. Start it with ./start.sh --no-open and retry."
+            error = "Memory Atlas service isn't running. Start it with ./scripts/start.sh --no-open and retry."
             return
         }
         do {

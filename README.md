@@ -57,7 +57,7 @@ With `vault-path` set, **only the desktop app touches the vault on the Mac**. Th
 tool call to the app's `POST /api/tool` at `http://127.0.0.1:8764` instead of opening
 the files. If the app isn't running, the MCP server opens it in the background
 (`local.memoryatlas.app`) and waits. To use the browser UI, open the app and go to
-http://127.0.0.1:8764; `./start.sh` / `./stop.sh` are for the vault-in-Documents
+http://127.0.0.1:8764; `scripts/start.sh` / `scripts/stop.sh` are for the vault-in-Documents
 setup only.
 
 Moving the vault: a second line `from <old vault>` in `vault-path` makes the app copy
@@ -111,14 +111,14 @@ recoverable copy in `~/Documents/Memory Atlas/backups/`. Import is skipped when
 the database already has notes. Use `--force` to refresh imported vault items
 from the current vault; memories created directly in Atlas are kept.
 
-`python3 install.py` adds the `memory-atlas` stdio MCP server to Claude Code and
+`python3 scripts/install.py` adds the `memory-atlas` stdio MCP server to Claude Code and
 Codex and adds a short user-level instruction telling both assistants to use
 the shared memory. Existing configuration is backed up before it changes.
 Restart Claude Code and Codex after setup.
 
 This environment could not write to the read-only `~/.codex/config.toml`.
 Codex is configured for this project in `.codex/config.toml`; to enable it in
-all Codex workspaces, run `python3 install.py` from a normal Terminal session.
+all Codex workspaces, run `python3 scripts/install.py` from a normal Terminal session.
 
 ## MCP tools
 

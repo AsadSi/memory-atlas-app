@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 HOME=Path.home()
-PROJECT=Path(__file__).resolve().parent
+PROJECT=Path(__file__).resolve().parent.parent
 COMMAND=shutil.which("python3") or "/usr/bin/python3"
 
 def backup(path):
