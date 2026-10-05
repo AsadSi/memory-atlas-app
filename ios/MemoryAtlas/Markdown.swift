@@ -150,10 +150,12 @@ struct MarkdownView: View {
     /// Inline Markdown plus `[[wikilinks]]`, which become `atlas-wiki:` links the app opens itself.
     static func inline(_ s: String) -> AttributedString {
         let wiki = try! NSRegularExpression(pattern: #"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]"#)
-        var text = s
-        for m in wiki.matches(in: s, range: s.nsRange).reversed() {
-            let target = s.substring(m.range(at: 1))?.trimmingCharacters(in: .whitespaces) ?? ""
-            let alias = s.substring(m.range(at: 2)) ?? target
+        // Bare URLs become links, as on the Mac; ones already inside Markdown link syntax are left alone.
+        var text = NSRegularExpression.bareURL.stringByReplacingMatches(in: s, range: s.nsRange, withTemplate: "[$0]($0)")
+        let src = text
+        for m in wiki.matches(in: src, range: src.nsRange).reversed() {
+            let target = src.substring(m.range(at: 1))?.trimmingCharacters(in: .whitespaces) ?? ""
+            let alias = src.substring(m.range(at: 2)) ?? target
             let encoded = target.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
             text = (text as NSString).replacingCharacters(in: m.range, with: "[\(alias)](atlas-wiki:\(encoded))")
         }
@@ -174,6 +176,10 @@ struct MarkdownView: View {
         }
         return out
     }
+}
+
+extension NSRegularExpression {
+    static let bareURL = try! NSRegularExpression(pattern: #"(?<![(\[<"])\bhttps?://[^\s<>()\]]+"#)
 }
 
 /// Wraps children onto new lines, for link chips.

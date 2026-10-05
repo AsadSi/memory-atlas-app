@@ -155,9 +155,86 @@ final class Vault {
         }.filter { $0.url.path.hasPrefix(root.path) }
     }
 
-    func note(titled title: String) -> Note? {
+    /// A `[[wikilink]]` target, as the Mac picks it: same type as the note it's in, then anything but history.
+    func note(titled title: String, near kind: Kind? = nil) -> Note? {
         let matches = notes.filter { $0.title.caseInsensitiveCompare(title) == .orderedSame }
-        return matches.first { $0.kind != .history } ?? matches.first
+        return matches.first { $0.kind == kind } ?? matches.first { $0.kind != .history } ?? matches.first
+    }
+
+    // MARK: Due, health, attachments
+
+    struct DueTask: Identifiable {
+        enum Group: Int { case overdue, today, week, top }
+        let note: Note, line: Int, text: String, due: String?, group: Group
+        var id: String { "\(note.id):\(line)" }
+        var label: String { ["Overdue", "Today", "This week", "Priority"][group.rawValue] + (due.map { " · \($0.suffix(5))" } ?? "") + " · \(note.title)" }
+    }
+
+    /// atlas.py `today_tasks`: open tasks that are overdue, due within a week (`due:2026-10-10`), or start with `!`.
+    func due(on day: Date = .now) -> [DueTask] {
+        let today = Vault.stamp("yyyy-MM-dd", day), week = Vault.stamp("yyyy-MM-dd", day.addingTimeInterval(7 * 86400))
+        let dueTag = /\s*\bdue:(\d{4}-\d{2}-\d{2})\b/
+        var out: [DueTask] = []
+        for n in notes where n.kind != .history && n.kind != .document {
+            for (i, l) in n.body.components(separatedBy: "\n").enumerated() {
+                guard let m = l.wholeMatch(of: /\s*[-*+] \[ \](.*)/) else { continue }
+                let text = m.1.trimmingCharacters(in: .whitespaces)
+                let d = text.firstMatch(of: dueTag).map { String($0.1) }.flatMap { Vault.isDate($0) ? $0 : nil }
+                let group: DueTask.Group? = d.flatMap { $0 < today ? .overdue : $0 == today ? .today : $0 <= week ? .week : nil } ?? (text.hasPrefix("!") ? .top : nil)
+                guard let group else { continue }
+                let shown = text.replacing(dueTag, with: "").drop { $0 == "!" || $0 == " " }.trimmingCharacters(in: .whitespaces)
+                out.append(DueTask(note: n, line: i, text: shown, due: d, group: group))
+            }
+        }
+        return out.sorted { ($0.group.rawValue, $0.due ?? "", $0.note.title) < ($1.group.rawValue, $1.due ?? "", $1.note.title) }
+    }
+
+    nonisolated static func isDate(_ s: String) -> Bool {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; f.isLenient = false
+        return f.date(from: s) != nil
+    }
+
+    /// The Health checks the files can answer on their own: notes linked to nothing (not day notes or
+    /// attachments, as on the Mac) and same-titled notes of one type. Dismissing lives in the Mac's database.
+    var health: (unlinked: [Note], sameTitle: [Note]) {
+        var linked = Set(links.keys)
+        for targets in links.values { linked.formUnion(targets) }
+        let unlinked = notes.filter { !linked.contains($0.id) && $0.attachmentBlock == nil && !Vault.isDate($0.title) }
+        let twins = Dictionary(grouping: notes.filter { $0.kind != .history }) { "\($0.kind.rawValue):\($0.title.lowercased())" }.values.filter { $0.count > 1 }
+        return (unlinked.sorted { $0.title.lowercased() < $1.title.lowercased() }, twins.flatMap { $0 }.sorted { $0.title.lowercased() < $1.title.lowercased() })
+    }
+
+    /// The file the Mac linked in a note's attachment block (`Attachments/<id>.pdf` beside the folders).
+    func attachment(of note: Note) -> URL? {
+        guard let block = note.attachmentBlock, let m = block.firstMatch(of: /\]\(([^)]+)\)/) else { return nil }
+        return note.url.deletingLastPathComponent().appendingPathComponent(String(m.1).removingPercentEncoding ?? String(m.1)).standardizedFileURL
+    }
+
+    /// A copy of an attachment, or of an HTML document's text, named so Quick Look knows how to show it.
+    /// The Mac names some PDFs `.md`, so the type comes from the bytes, not the name.
+    func preview(_ note: Note) throws -> URL {
+        var data: Data
+        if let url = attachment(of: note) {
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+                throw VaultError.message("The attachment is still downloading from iCloud. Try again in a moment.")
+            }
+            var err: NSError?, read: Data?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &err) { read = try? Data(contentsOf: $0) }
+            guard let read else { throw VaultError.message("The attachment couldn't be read.") }
+            data = read
+        } else {
+            data = Data(NoteFile.stripFront(note.body).text.utf8)
+        }
+        let ext = data.starts(with: Data("%PDF".utf8)) ? "pdf" : "html"
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("\(NoteFile.slug(note.title)).\(ext)")
+        try data.write(to: out, options: .atomic)
+        return out
+    }
+
+    /// Whether a note has something to open outside the app: an attachment, or a document written in HTML.
+    func opensAsFile(_ note: Note) -> Bool {
+        attachment(of: note) != nil || (note.kind == .document && note.body.range(of: #"(?i)<(!doctype html|html)[\s>]"#, options: .regularExpression) != nil)
     }
 
     // MARK: Search

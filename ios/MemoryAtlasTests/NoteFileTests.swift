@@ -87,4 +87,58 @@ final class NoteFileTests: XCTestCase {
         let ticked = try vault.toggleTask(vault.byID[w.id]!, line: 2)
         XCTAssertTrue(ticked.body.contains("- [x] Frieren"))
     }
+
+    /// atlas.py `today_tasks`: overdue, today, within a week, or `!`; the due tag and `!` are left out of the text.
+    func testDueGroupsLikeTheMac() throws {
+        let vault = Vault()
+        vault.open(at: dir)
+        let day = Vault.stamp("yyyy-MM-dd"), late = Vault.stamp("yyyy-MM-dd", .now.addingTimeInterval(-86400)), far = Vault.stamp("yyyy-MM-dd", .now.addingTimeInterval(30 * 86400))
+        try vault.save(id: nil, title: "Chores", kind: .personal, body: """
+        - [ ] pay rent due:\(late)
+        - [ ] call mum due:\(day)
+        - [ ] ! renew passport
+        - [ ] someday due:\(far)
+        - [x] done already due:\(day)
+        - [ ] bad date due:2026-13-45
+        """, connect: [])
+        try vault.save(id: nil, title: "Log", kind: .history, body: "- [ ] ! not mine", connect: [])
+        let due = vault.due()
+        XCTAssertEqual(due.map(\.text), ["pay rent", "call mum", "renew passport"])
+        XCTAssertEqual(due.map(\.group), [.overdue, .today, .top])
+        let ticked = try vault.toggleTask(due[1].note, line: due[1].line)
+        XCTAssertTrue(ticked.body.contains("- [x] call mum"))
+    }
+
+    func testHealthAndAttachmentFromFilesAlone() throws {
+        let vault = Vault()
+        vault.open(at: dir)
+        try vault.save(id: nil, title: "Alone", kind: .memory, body: "x", connect: [])
+        try vault.save(id: nil, title: "Pair", kind: .rule, body: "x", connect: [])
+        try vault.save(id: nil, title: "pair", kind: .rule, body: "[[Alone]]", connect: [])
+        try vault.save(id: nil, title: Vault.stamp("yyyy-MM-dd"), kind: .note, body: "day", connect: [])
+        let h = vault.health
+        XCTAssertEqual(h.unlinked.map(\.title), ["Pair"])
+        XCTAssertEqual(Set(h.sameTitle.map(\.title)), ["Pair", "pair"])
+
+        // The Mac names some PDFs .md; the preview copy is named by what the bytes are.
+        let att = dir.appendingPathComponent("Attachments")
+        try FileManager.default.createDirectory(at: att, withIntermediateDirectories: true)
+        try Data("%PDF-1.4 x".utf8).write(to: att.appendingPathComponent("n-1.md"))
+        let file = "<!-- memory-atlas:\(Data(#"{"id":"n-1","title":"Shelf","kind":"personal"}"#.utf8).base64EncodedString()) -->\nPDF\n\n<!-- memory-atlas-attachment:start -->\n[Open attachment](../Attachments/n-1.md)\n<!-- memory-atlas-attachment:end -->\n"
+        let n = NoteFile.parse(file, url: dir.appendingPathComponent("Personal/shelf-n-1.md"), vault: dir, modified: .now)
+        XCTAssertEqual(vault.attachment(of: n)?.path, att.appendingPathComponent("n-1.md").path)
+        XCTAssertEqual(try vault.preview(n).pathExtension, "pdf")
+    }
+
+    /// A 500-note vault (ios/scripts/scratch-vault.py's shape) must open and search without a visible wait.
+    func testFiveHundredNotesStayQuick() throws {
+        let vault = Vault()
+        vault.open(at: dir)
+        for i in 0..<500 { try vault.save(id: nil, title: "Note \(i) river", kind: [.memory, .rule, .history][i % 3], body: "- [ ] task \(i) due:\(Vault.stamp("yyyy-MM-dd"))\nSee [[Note \((i * 7) % 500) river]] " + String(repeating: "words ", count: 200), connect: []) }
+        let start = Date()
+        vault.open(at: dir)
+        _ = vault.search("river 42"); _ = vault.due(); _ = vault.health
+        XCTAssertEqual(vault.notes.count, 500)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2.5)
+    }
 }
