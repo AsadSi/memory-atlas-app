@@ -391,6 +391,7 @@ sheet.addEventListener('click',async e=>{const t=e.target.closest('[data-restore
   const p=e.target.closest('[data-pick]');if(p){p.setAttribute('aria-pressed',p.getAttribute('aria-pressed')!=='true');p.closest('.acts').querySelector('.primary').disabled=!p.closest('.acts').querySelector('[aria-pressed=true]');return}
   const c=e.target.closest('[data-coll]');if(c){S.collection=c.dataset.coll||null;$('#library-filter').value='';renderNotes();$('#sheet-body').scrollTop=0;return}
   if(e.target.closest('[data-new-note]'))return openCapture()
+  const so=e.target.closest('[data-sort]');if(so){so.disabled=true;try{const r=await post('/api/sort',{});toast(r.sorted?`Sorted ${r.sorted} note${r.sorted===1?'':'s'}.`:'Nothing else fits a collection yet.');await load()}catch(err){toast(err.message);so.disabled=false}return}
   const h=e.target.closest('[data-act]');if(h)return healthAct(h);const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)})
 
 const card=(n,i,_all,meta)=>`<button class="card reveal" data-id="${esc(n.id)}" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${esc((meta||one(n.kind)).toUpperCase())} · ${ago(n.updated_at)}</span></button>`
@@ -408,7 +409,7 @@ $('#library-filter').addEventListener('input',()=>{clearTimeout(filterTimer);fil
 $('#new-memory').addEventListener('click',()=>openEditor())
 
 /* ---------- Notes: your own notes, sorted into collections ---------- */
-const notesGroup=(label,items,c=color('personal'))=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b></div><div class="cards">${items.map((n,i)=>card(n,i,0,n.collection||'Unsorted')).join('')}</div>`
+const notesGroup=(label,items,c=color('personal'),extra='')=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b>${extra}</div><div class="cards">${items.map((n,i)=>card(n,i,0,n.collection||'Unsorted')).join('')}</div>`
 const collCard=([name,items],i)=>`<button class="card coll reveal" data-coll="${esc(name)}" style="--c:${color('personal')};--i:${Math.min(i,24)}"><span class="c-title">${esc(name)}</span><span class="c-ex">${esc(items.slice(0,4).map(n=>n.title).join(' · '))}</span><span class="c-meta">${items.length} NOTE${items.length===1?'':'S'} · ${ago(items[0].updated_at)}</span></button>`
 async function renderNotes(){
   const q=$('#library-filter').value.trim(),body=$('#sheet-body');let mine
@@ -427,7 +428,7 @@ async function renderNotes(){
   body.innerHTML=`<button class="new-note press" data-new-note><span>+</span>Write a note<kbd>⌥Space</kbd></button>`+
     (fresh.length?notesGroup('Today',fresh,'#fcee0a'):'')+
     (colls.length?`<div class="group-head" style="--c:${color('personal')}"><i></i>Collections <b>${colls.length}</b></div><div class="cards">${colls.map(collCard).join('')}</div>`:'')+
-    (loose.length?notesGroup('Unsorted',loose,'#6f8597'):'')+
+    (loose.length?notesGroup('Unsorted',loose,'#6f8597','<button class="press group-act" data-sort>Sort these ›</button>'):'')+
     (mine.length?'':'<div class="empty">Nothing here yet. Write a note and it finds its own collection.</div>')}
 
 async function renderActivity(){let items,bin;try{[items,bin]=await Promise.all([api('/api/revisions'),api('/api/trash')])}catch(e){return toast(e.message)}

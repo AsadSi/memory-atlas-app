@@ -78,9 +78,19 @@ final class NoteFileTests: XCTestCase {
     /// The same cases atlas.py is tested on, so the phone and the Mac sort a note alike.
     func testSorterMatchesTheMac() throws {
         struct Case: Decodable { let why: String; let notes: [[String]]; let title: String; let expect: String? }
+        struct Group: Decodable { let why: String; let unsorted: [[String]]; let title: String; let expect: Expect?
+            struct Expect: Decodable { let name: String, ids: [String]
+                init(from d: Decoder) throws { var c = try d.unkeyedContainer(); name = try c.decode(String.self); ids = try c.decode([String].self) } }
+        }
+        struct Cases: Decodable { let sort: [Case]; let group: [Group] }
         let file = try XCTUnwrap(Bundle(for: NoteFileTests.self).url(forResource: "sorter_cases", withExtension: "json"))
-        for c in try JSONDecoder().decode([Case].self, from: Data(contentsOf: file)) {
+        let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: file))
+        for c in cases.sort {
             XCTAssertEqual(Sorter.collection(for: c.title, among: c.notes.map { ($0[0], $0[1]) }), c.expect, c.why)
+        }
+        for c in cases.group {
+            let got = Sorter.group(c.title, unsorted: c.unsorted.map { ($0[0], $0[1]) })
+            XCTAssertEqual(got?.name, c.expect?.name, c.why); XCTAssertEqual(got?.ids, c.expect?.ids, c.why)
         }
     }
 
@@ -102,6 +112,14 @@ final class NoteFileTests: XCTestCase {
         XCTAssertEqual(try vault.update(vault.byID[a.id]!, body: "edited").collection, "Anime")
         XCTAssertNil(try vault.move(vault.byID[a.id]!, to: "").collection)
         XCTAssertNil(try vault.capture("random thought").collection)
+        // Nothing fits, so sharing a word with an Unsorted note starts a collection for both; the sort pass sorts what fits.
+        let love = try vault.save(id: nil, title: "I love haya", kind: .personal, body: "", connect: [], collection: "")
+        let old = try vault.save(id: nil, title: "watchlist", kind: .personal, body: "", connect: [], collection: "")
+        try vault.move(vault.byID[a.id]!, to: "Watch list")
+        XCTAssertEqual(try vault.capture("haya is cool").collection, "Haya")
+        XCTAssertEqual(vault.byID[love.id]?.collection, "Haya")
+        XCTAssertEqual(try vault.sortUnsorted(), 1)
+        XCTAssertEqual(vault.byID[old.id]?.collection, "Watch list")
         XCTAssertNil(try vault.save(id: nil, title: "watch this", kind: .memory, body: "", connect: []).collection)
         XCTAssertThrowsError(try vault.capture("  "))
         // Links and tasks still work on a note made this way.

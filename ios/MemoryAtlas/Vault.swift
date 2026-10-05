@@ -271,10 +271,17 @@ final class Vault {
         let old = id.flatMap { byID[$0] }
         var note = old ?? Note(id: NoteFile.newID(), title: title, kind: kind, body: "", related: [], attachmentBlock: nil, url: root, modified: .now)
         note.title = title; note.kind = kind; note.body = body
+        var group: (name: String, ids: [String])?
         if let collection { let c = collection.trimmingCharacters(in: .whitespaces); note.collection = c.isEmpty ? nil : c }
-        else if old == nil, kind == .personal { note.collection = Sorter.collection(for: title, among: sorted) }
+        else if old == nil, kind == .personal {
+            note.collection = Sorter.collection(for: title, among: sorted)
+            if note.collection == nil, let g = Sorter.group(title, unsorted: unsorted.map { ($0.id, $0.title) }) { group = g; note.collection = g.name }
+        }
         let targets = connect.compactMap { t in notes.first { $0.title.caseInsensitiveCompare(t) == .orderedSame && $0.id != note.id } }
-        return try store(note, replacing: old, links: targets)
+        let saved = try store(note, replacing: old, links: targets)
+        // The Unsorted notes it shares words with join the new collection too.
+        for id in group?.ids ?? [] { if let other = byID[id] { try move(other, to: group!.name) } }
+        return saved
     }
 
     /// Add notes to a note's links block, keeping its text and the links it has. Picks notes, not titles, so twins can't mix up.
@@ -339,6 +346,21 @@ final class Vault {
     @discardableResult
     func move(_ note: Note, to collection: String) throws -> Note {
         try save(id: note.id, title: note.title, kind: note.kind, body: note.body, connect: connected(note).map(\.title), collection: collection)
+    }
+
+    /// Personal notes in no collection, oldest first.
+    var unsorted: [Note] { notes.filter { $0.kind == .personal && $0.collection == nil }.sorted { $0.modified < $1.modified } }
+
+    /// Sort every Unsorted note by the same rules a new note gets (atlas.py `sort_unsorted`); ones that fit nowhere stay.
+    @discardableResult
+    func sortUnsorted() throws -> Int {
+        var moved = 0
+        for n in unsorted where byID[n.id]?.collection == nil {
+            if let c = Sorter.collection(for: n.title, among: sorted) { try move(n, to: c); moved += 1; continue }
+            guard let g = Sorter.group(n.title, unsorted: unsorted.filter { $0.id != n.id }.map { ($0.id, $0.title) }) else { continue }
+            for id in [n.id] + g.ids { if let m = byID[id] { try move(m, to: g.name); moved += 1 } }
+        }
+        return moved
     }
 
     /// Personal notes already in a collection: what the sorter learns from.

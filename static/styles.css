@@ -415,3 +415,5 @@ input[type=checkbox]:checked::after{content:"";width:5px;height:5px;background:v
 .d-coll input:focus{border-bottom-color:var(--cyan)}
 .d-coll input::placeholder{color:var(--faint)}
 @media (max-width:760px){.tabs button{width:68px;letter-spacing:.06em}.tab-thumb{width:68px}.tabs button .num{display:none}}
+.group-head .group-act{order:3;font:11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--cyan)}
+.group-head .group-act[disabled]{opacity:.4}

@@ -40,7 +40,7 @@ struct RootView: View {
                 SkyView(sky: sky) { hit in tapSky(hit) }
                     .ignoresSafeArea()
                     .opacity(tab == .atlas ? 1 : 0)
-                if tab == .notes { NotesView(open: openNote, write: startNote).padding(.top, 64).transition(.opacity) }
+                if tab == .notes { NotesView(open: openNote, write: startNote, toast: { show($0) }).padding(.top, 64).transition(.opacity) }
                 if tab == .library { LibraryView(hidden: hidden, open: openNote, today: openToday, toast: { show($0) }).padding(.top, 64).transition(.opacity) }
                 if tab == .trash { TrashView(toast: show).padding(.top, 64).transition(.opacity) }
                 VStack(spacing: 0) { topBar; if let kept, !searching, tab == .atlas { keptChip(kept) } }
@@ -494,6 +494,7 @@ struct NotesView: View {
     @Environment(Vault.self) private var vault
     var open: (String) -> Void
     var write: () -> Void
+    var toast: (String) -> Void = { _ in }
     @State private var filter = ""
     @State private var collection: String?
 
@@ -547,7 +548,7 @@ struct NotesView: View {
                             }
                         } header: { header("Collections", Kind.personal.color, collections.count) }
                     }
-                    group("Unsorted", Neon.muted, mine.filter { $0.collection == nil })
+                    group("Unsorted", Neon.muted, mine.filter { $0.collection == nil }, action: ("SORT ›", sortUnsorted))
                     if mine.isEmpty {
                         Text("Nothing here yet. Write a note and it finds its own collection.").font(.mono(12)).foregroundStyle(Neon.muted)
                             .multilineTextAlignment(.center).padding(40).frame(maxWidth: .infinity)
@@ -561,17 +562,27 @@ struct NotesView: View {
         .accessibilityIdentifier("notes")
     }
 
-    private func header(_ title: String, _ c: Color, _ count: Int) -> some View {
+    private func header(_ title: String, _ c: Color, _ count: Int, action: (label: String, run: () -> Void)? = nil) -> some View {
         HStack(spacing: 10) {
             Spark(color: c, size: 9)
             Text(title.uppercased()).font(.mono(11)).tracking(2).foregroundStyle(c)
             Text("\(count)").font(.mono(11)).foregroundStyle(Neon.faint)
             Rectangle().fill(LinearGradient(colors: [c.opacity(0.4), .clear], startPoint: .leading, endPoint: .trailing)).frame(height: 1)
+            if let action {
+                Button(action.label, action: action.run).font(.mono(11)).tracking(1.2).foregroundStyle(Neon.cyan)
+                    .frame(minHeight: 44).contentShape(Rectangle()).buttonStyle(PressStyle())
+            }
         }
         .padding(.top, 26).padding(.bottom, 8)
     }
 
-    @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note]) -> some View {
+    /// Try the rules again on everything in Unsorted, as atlas.py `sort_unsorted` does on the Mac.
+    private func sortUnsorted() {
+        do { let n = try vault.sortUnsorted(); haptic(n > 0 ? .success : .light); toast(n > 0 ? "Sorted \(n) note\(n == 1 ? "" : "s")." : "Nothing else fits a collection yet.") }
+        catch { toast(error.localizedDescription) }
+    }
+
+    @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note], action: (label: String, run: () -> Void)? = nil) -> some View {
         if !notes.isEmpty {
             Section {
                 ForEach(notes.map { (key: title + $0.id, note: $0) }, id: \.key) { row in
@@ -580,7 +591,7 @@ struct NotesView: View {
                     }
                     .buttonStyle(PressStyle()).padding(.bottom, 2)
                 }
-            } header: { header(title, c, notes.count) }
+            } header: { header(title, c, notes.count, action: action) }
         }
     }
 }

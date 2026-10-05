@@ -29,8 +29,26 @@ def test_toggle_flips_one_task_and_rejects_stale_lines(atlas):
 
 def test_sorter_cases_shared_with_the_phone(atlas):
     import json
-    for case in json.loads((ROOT / "tests" / "sorter_cases.json").read_text()):
+    cases = json.loads((ROOT / "tests" / "sorter_cases.json").read_text())
+    for case in cases["sort"]:
         assert atlas.sort_title(case["title"], [tuple(x) for x in case["notes"]]) == case["expect"], case["why"]
+    for case in cases["group"]:
+        got = atlas.group_title(case["title"], [tuple(x) for x in case["unsorted"]])
+        assert (list(got) if got else None) == case["expect"], case["why"]
+
+
+def test_unsorted_notes_group_and_the_sort_pass_sorts_what_fits(atlas):
+    a = atlas.save_note({"title": "I love haya", "kind": "personal", "body": "", "collection": ""})
+    b = atlas.save_note({"title": "watchlist", "kind": "personal", "body": "- [ ] Bleach", "collection": ""})
+    lone = atlas.save_note({"title": "Agenda", "kind": "personal", "body": "", "collection": ""})
+    w = atlas.capture("watch naruto")
+    c = atlas.capture("haya is cool")  # nothing fits, so it starts Haya with the unsorted note it shares a word with
+    assert c["collection"] == "Haya" and atlas.get_note(a["id"])["collection"] == "Haya"
+    assert atlas.sort_unsorted() == {"sorted": 1}
+    assert atlas.get_note(b["id"])["collection"] == "Watch list" and atlas.get_note(b["id"])["body"] == "- [ ] Bleach"
+    assert atlas.get_note(lone["id"])["collection"] is None and w["collection"] == "Watch list"
+    assert atlas.parse_vault_note(atlas.vault_note_path(a["id"], a["title"], "personal"))["collection"] == "Haya"
+    assert atlas.undo_last(b["id"])["collection"] is None
 
 
 def test_new_notes_sort_themselves_and_search_finds_the_collection(atlas):

@@ -144,10 +144,20 @@ def index_note(db, note_id, title, body, kind, collection):
 FILLER = set("i to need want must should remember maybe also and the a an please todo".split())
 STARTERS = {"watch": "Watch list", "read": "Reading list", "buy": "Shopping", "listen": "Listen list", "call": "To contact",
             "email": "To contact", "visit": "Places", "cook": "Recipes", "recipe": "Recipes", "learn": "To learn", "idea": "Ideas"}
+# Words too common to say what a note is about, so two notes sharing one are not a group.
+COMMON = set("this that with have from about when what will just like some them they then there your into over more really today tomorrow week next after before thing things stuff".split())
 
 
 def words(text):
     return re.findall(r"[^\W_]+", text.lower())
+
+
+def keywords(title):
+    """The words that say what a note is about, in order, once each."""
+    out = []
+    for w in words(title):
+        if len(w) >= 4 and w not in FILLER and w not in COMMON and w not in out: out.append(w)
+    return out
 
 
 def lead_word(title):
@@ -160,6 +170,9 @@ def sort_title(title, sorted_notes):
     names = {c.lower(): c for _t, c in sorted_notes}
     head, colon, _rest = title.partition(":")
     if colon and head.strip().lower() in names: return names[head.strip().lower()]
+    # A title that is a collection's name, spaces aside: "watchlist" joins Watch list.
+    squashed = {"".join(words(c)): c for c in names.values()}
+    if "".join(words(title)) in squashed: return squashed["".join(words(title))]
     lead = lead_word(title)
     if lead:
         # Learned: where your notes starting with the same word went. Moving a note teaches this right away.
@@ -169,12 +182,24 @@ def sort_title(title, sorted_notes):
         if counts: return sorted(counts.items(), key=lambda x: (-x[1], x[0].lower()))[0][0]
         if lead in STARTERS: return STARTERS[lead]
     # Shared words: "Naruto episode 5" joins the collection that already has "Watch Naruto".
-    mine = {w for w in words(title) if len(w) >= 4 and w not in FILLER}
+    mine = set(keywords(title))
     score = {}
     for t, c in sorted_notes: score.setdefault(c, set()).update(mine & set(words(t)))
     ranked = sorted(((len(v), c) for c, v in score.items() if v), key=lambda x: (-x[0], x[1].lower()))
     if ranked and (len(ranked) == 1 or ranked[0][0] > ranked[1][0]): return ranked[0][1]
     return None
+
+
+def group_title(title, unsorted):
+    """When nothing fits, a new collection for this note and the Unsorted notes it shares words with:
+    "haya is cool" and "I love haya" -> Haya. `unsorted` is (id, title). Returns (name, ids of those notes) or None."""
+    mine = keywords(title)
+    shared = [w for w in mine if any(w in keywords(t) for _i, t in unsorted)]
+    if not shared: return None
+    # The words most shared with one other note name the collection; the notes holding all of them join it.
+    best = max((([w for w in shared if w in keywords(t)]) for _i, t in unsorted), key=len)
+    members = [i for i, t in unsorted if set(best) <= set(keywords(t))]
+    return " ".join(w[:1].upper() + w[1:] for w in best), members
 
 
 def sort_note(db, title, body, note_id=None):
@@ -616,7 +641,10 @@ def save_note(args):
     if "collection" in args: collection = str(args["collection"] or "").strip() or None
     elif previous: collection = previous["collection"]
     else: collection = sort_note(db, title, body) if kind == "personal" else None
+    group = group_title(title, unsorted(db)) if kind == "personal" and not previous and not collection and "collection" not in args else None
+    if group: collection = group[0]
     note_id = upsert_note(db,title,body,kind,source="Memory Atlas",note_id=note_id,action="update" if note_id else "create",collection=collection)
+    for other in group[1] if group else (): move_note(db, other, collection)
     if "links" in args:
         db.execute("DELETE FROM edges WHERE source_id=? AND label='related'",(note_id,))
     elif previous is None and kind not in {"history","document"} and len(body) >= 120:
@@ -628,11 +656,39 @@ def save_note(args):
             row = db.execute("SELECT id FROM notes WHERE title=? COLLATE NOCASE", (str(target),)).fetchone()
             target_id = row["id"] if row else None
         if target_id and target_id != note_id: db.execute("INSERT OR IGNORE INTO edges(source_id,target_id,label) VALUES(?,?, 'related')", (note_id,target_id))
+    write_note_file(db, note_id, old_path)
+    db.commit(); db.close(); return get_note(note_id)
+
+
+def write_note_file(db, note_id, old_path):
     saved = db.execute("SELECT * FROM notes WHERE id=?", (note_id,)).fetchone()
     links = db.execute("SELECT n.id,n.title,n.kind FROM edges e JOIN notes n ON n.id=e.target_id WHERE e.source_id=? AND e.label='related' ORDER BY n.title", (note_id,)).fetchall()
     path = write_vault_note(saved, links, old_path)
     db.execute("UPDATE notes SET source_key=?,mime=CASE WHEN attachment IS NULL THEN 'text/markdown' ELSE mime END WHERE id=?", (str(path), note_id))
-    db.commit(); db.close(); return get_note(note_id)
+
+
+def unsorted(db, skip=None):
+    return [(r["id"], r["title"]) for r in db.execute("SELECT id,title FROM notes WHERE kind='personal' AND (collection IS NULL OR collection='') AND id!=? ORDER BY created_at", (skip or "",))]
+
+
+def move_note(db, note_id, collection):
+    """Put a note in a collection, keeping its text and links (undoable, like any change)."""
+    row = db.execute("SELECT * FROM notes WHERE id=?", (note_id,)).fetchone()
+    upsert_note(db, row["title"], row["body"], row["kind"], note_id=note_id, action="sort", collection=collection)
+    write_note_file(db, note_id, row["source_key"])
+
+
+def sort_unsorted():
+    """Sort every Unsorted personal note by the same rules a new note gets; ones that still fit nowhere stay."""
+    db = connect(); sync_vault(db); moved = 0
+    for note_id, title in unsorted(db):
+        if db.execute("SELECT collection FROM notes WHERE id=?", (note_id,)).fetchone()["collection"]: continue  # grouped already
+        body = db.execute("SELECT body FROM notes WHERE id=?", (note_id,)).fetchone()["body"]
+        found = sort_note(db, title, body, note_id)
+        group = (found, [note_id]) if found else group_title(title, unsorted(db, note_id))
+        if group and not found: group = (group[0], [note_id] + group[1])
+        for i in group[1] if group else (): move_note(db, i, group[0]); moved += 1
+    db.commit(); db.close(); return {"sorted": moved}
 
 
 def update_body(note, body):
@@ -836,6 +892,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/health": return self.send_json(health_action(data))
             if self.path=="/api/toggle": return self.send_json(toggle_task(data["id"], int(data["line"])))
             if self.path=="/api/capture": return self.send_json(capture(data.get("text","")))
+            if self.path=="/api/sort": return self.send_json(sort_unsorted())
             if self.path=="/api/daily": return self.send_json(daily())
             if self.path=="/api/pin": return self.send_json(toggle_pin(data["id"]))
             if self.path=="/api/delete": return self.send_json(delete(data["id"]))
