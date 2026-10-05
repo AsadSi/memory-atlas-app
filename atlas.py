@@ -29,6 +29,7 @@ DB_PATH = DATA_DIR / "memory.sqlite3"
 VAULT_SETTING = DATA_DIR / "vault-path"
 ATLAS_VAULT = Path(VAULT_SETTING.read_text().split("\n")[0].strip()).expanduser() if VAULT_SETTING.is_file() else DATA_DIR / "Vault"
 TRASH = ATLAS_VAULT / ".trash"  # Obsidian's own vault trash folder, so both apps agree on where deleted notes go
+STATE = ATLAS_VAULT / ".atlas" / "state.json"  # pins and Health dismissals, shared with the iPhone app
 VAULT = Path.home() / "Documents" / "Obsidian Vault"
 SCHEMA = """
 PRAGMA foreign_keys=ON;
@@ -314,7 +315,7 @@ def trash():
 def health_action(data):
     action = data.get("action"); db = connect()
     if action == "dismiss":
-        db.execute("INSERT OR IGNORE INTO dismissed(key) VALUES(?)", (data["key"],)); db.commit(); db.close(); return {"ok": True}
+        read_state(db); db.execute("INSERT OR IGNORE INTO dismissed(key) VALUES(?)", (data["key"],)); write_state(db); db.commit(); db.close(); return {"ok": True}
     if action == "link":
         a = get_note(data["source"]); db.close()
         if not a: raise ValueError("memory not found")
@@ -366,7 +367,7 @@ def vault_note_path(note_id, title, kind):
 
 def render_vault_note(note, links=(), note_path=None):
     note = dict(note)
-    metadata = {"id": note["id"], "title": note["title"], "kind": note["kind"]}
+    metadata = {"id": note["id"], "title": note["title"], "kind": note["kind"], "by": AGENT["name"]}
     encoded = base64.urlsafe_b64encode(json.dumps(metadata, ensure_ascii=False).encode()).decode().rstrip("=")
     body = note["body"] or ""
     attachment_block = ""
@@ -504,7 +505,24 @@ def sync_vault(db):
         key = Path(row["source_key"])
         if ATLAS_VAULT in key.parents and "Attachments" not in key.parts and row["id"] not in live and not key.exists():
             delete_note(db, row["id"])
+    read_state(db)
     db.commit()
+
+
+def read_state(db):
+    """The vault's state file is the truth for pins and dismissals (the phone writes it too); the tables mirror it."""
+    try: state = json.loads(STATE.read_text(encoding="utf-8"))
+    except FileNotFoundError: return write_state(db)
+    except (OSError, ValueError): return
+    ids = {r[0] for r in db.execute("SELECT id FROM notes")}
+    db.execute("DELETE FROM pinned"); db.executemany("INSERT INTO pinned(note_id) VALUES(?)", [(i,) for i in set(state.get("pinned", [])) & ids])
+    db.execute("DELETE FROM dismissed"); db.executemany("INSERT INTO dismissed(key) VALUES(?)", [(k,) for k in set(state.get("dismissed", []))])
+
+
+def write_state(db):
+    state = {"pinned": sorted(r[0] for r in db.execute("SELECT note_id FROM pinned")), "dismissed": sorted(r[0] for r in db.execute("SELECT key FROM dismissed"))}
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    temporary = STATE.with_suffix(".tmp"); temporary.write_text(json.dumps(state, indent=1), encoding="utf-8"); temporary.replace(STATE)
 
 
 def save_note(args):
@@ -613,9 +631,10 @@ def capture(text):
 def toggle_pin(note_id):
     db = connect()
     if not db.execute("SELECT 1 FROM notes WHERE id=?", (note_id,)).fetchone(): db.close(); raise ValueError("memory not found")
+    read_state(db)
     gone = db.execute("DELETE FROM pinned WHERE note_id=?", (note_id,)).rowcount
     if not gone: db.execute("INSERT INTO pinned(note_id) VALUES(?)", (note_id,))
-    db.commit(); db.close(); return {"pinned": not gone}
+    write_state(db); db.commit(); db.close(); return {"pinned": not gone}
 
 
 def undo_last(note_id=None):
@@ -735,7 +754,7 @@ class Handler(BaseHTTPRequestHandler):
             try: return self.send_json(day_activity(path.rsplit("/",1)[-1]))
             except ValueError as exc: return self.send_json({"error":str(exc)},400)
         if path=="/api/pins":
-            db=connect(); rows=[dict(x) for x in db.execute("SELECT n.id,n.title,n.kind FROM pinned p JOIN notes n ON n.id=p.note_id ORDER BY n.title COLLATE NOCASE")]; db.close(); return self.send_json(rows)
+            db=connect(); read_state(db); db.commit(); rows=[dict(x) for x in db.execute("SELECT n.id,n.title,n.kind FROM pinned p JOIN notes n ON n.id=p.note_id ORDER BY n.title COLLATE NOCASE")]; db.close(); return self.send_json(rows)
         if path=="/api/health":
             db=connect(); sync_vault(db); dismissed={r[0] for r in db.execute("SELECT key FROM dismissed")}; issues=semantic.health(db,DATA_DIR,dismissed); db.close()
             return self.send_json(issues)

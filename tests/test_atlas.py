@@ -72,6 +72,27 @@ def test_health_links_several_at_once(atlas):
     with pytest.raises(ValueError): atlas.health_action({"action": "link", "source": a["id"], "targets": []})
 
 
+def test_pins_and_dismissals_live_in_the_vault_state_file(atlas):
+    import json
+    a = atlas.save_note({"title": "a", "kind": "memory", "body": "a", "links": []})
+    b = atlas.save_note({"title": "b", "kind": "memory", "body": "b", "links": []})
+    atlas.toggle_pin(a["id"]); atlas.health_action({"action": "dismiss", "key": "orphan:x"})
+    assert json.loads(atlas.STATE.read_text()) == {"pinned": [a["id"]], "dismissed": ["orphan:x"]}
+    # The phone rewrites the file: its pins win, and ids the Mac doesn't know are ignored.
+    atlas.STATE.write_text(json.dumps({"pinned": [b["id"], "n-unknown"], "dismissed": []}))
+    db = atlas.connect(); atlas.read_state(db)
+    assert [r[0] for r in db.execute("SELECT note_id FROM pinned")] == [b["id"]]; db.close()
+    atlas.toggle_pin(a["id"])
+    assert json.loads(atlas.STATE.read_text()) == {"pinned": sorted([a["id"], b["id"]]), "dismissed": []}
+
+
+def test_vault_marker_records_who_wrote_it(atlas):
+    import base64, json, re
+    n = atlas.save_note({"title": "m", "kind": "memory", "body": "x", "links": []})
+    token = re.search(r"memory-atlas:([A-Za-z0-9_=-]+)", atlas.vault_note_path(n["id"], "m", "memory").read_text()).group(1)
+    assert json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))["by"] == "you"
+
+
 def test_auto_link_on_create_only(atlas):
     text = "Sourdough bread baking: feed the starter, autolyse the flour and water, stretch and fold, cold proof overnight, bake in a dutch oven at 250C."
     a = atlas.save_note({"title": "Sourdough method", "kind": "personal", "body": text})
