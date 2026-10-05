@@ -268,8 +268,12 @@ body.sheet-open.drawer-open .sheet-inner{right:calc(var(--drawer-w) + 40px)}
 
 /* Overlays: palette + editor */
 .overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:14vh 16px 16px;background:rgba(2,2,6,.72);opacity:0;pointer-events:none;transition:opacity 180ms ease,background-color 200ms ease}
-/* While a search matches stars, the sky shows through so they can be seen lighting up. */
-.overlay.see{background:rgba(2,2,6,.3)}
+/* Search docks to the left as a column, so the stars it finds stay in view and the sky stays live. */
+#palette,#palette.open{justify-content:flex-start;align-items:flex-start;padding:78px 16px 72px 22px;background:linear-gradient(to right,rgba(2,2,6,.88),rgba(2,2,6,.55) 460px,transparent 640px);pointer-events:none}
+#palette.open>.palette{pointer-events:auto}
+#palette>.palette{width:min(440px,100%);transform:translateX(-10px)}
+#palette.open>.palette{transform:none}
+#palette .palette-results{max-height:calc(100vh - 290px)}
 .overlay.open{opacity:1;pointer-events:auto}
 .overlay>*{transform:scale(.96) translateY(-6px);transition:transform 220ms var(--ease-out)}
 .overlay.open>*{transform:none}
@@ -370,3 +374,4 @@ input[type=checkbox]:checked::after{content:"";width:5px;height:5px;background:v
 .day-log li{display:grid;grid-template-columns:44px 56px 50px 1fr;gap:8px;align-items:baseline;padding:4px 0 4px 10px;border-left:2px solid var(--c)}
 .day-log time{color:var(--faint)}.day-log b{color:var(--c);font-weight:400;text-transform:uppercase}.day-log span{color:var(--muted);text-transform:uppercase}
 .day-log button,.day-log em{text-align:left;font:600 13px var(--display);font-style:normal;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.result>span{min-width:0}

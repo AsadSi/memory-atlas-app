@@ -72,7 +72,7 @@ function frame(t){
   stepCamera(t,dt)
   draw(t,dt)
   // A page covers the sky, so it stops drawing until the Atlas tab comes back.
-  if(S.view==='atlas'&&(busy||(S.selected||S.hover)&&!reduced))raf=requestAnimationFrame(frame)
+  if(S.view==='atlas'&&(busy||(S.selected||S.hover||S.spot)&&!reduced))raf=requestAnimationFrame(frame)
 }
 const approach=(v,target,dt,ms)=>{const n=v+(target-v)*(1-Math.exp(-dt/ms));if(Math.abs(n-target)>.003)busy=true;else return target;return n}
 
@@ -95,7 +95,7 @@ function draw(t,dt){
     ctx.globalAlpha=.1+.4*s.z*(reduced?1:.75+.25*Math.sin(t*.0006+s.p));ctx.fillStyle=s.p<1?'#ff2a6d':'#9fefff';ctx.fillRect(px,py,s.s,s.s)}
   ctx.globalAlpha=1
   const focus=focusSet(),k=S.cam.k
-  for(const n of S.nodes){n.vis=approach(n.vis,visible(n)?1:0,dt,120);n.f=approach(n.f,!focus||focus.has(n)?1:.14,dt,90);n.grow=approach(n.grow,n===S.hover||n===S.selected?1.45:1,dt,70)}
+  for(const n of S.nodes){n.vis=approach(n.vis,visible(n)?1:0,dt,120);n.f=approach(n.f,!focus||focus.has(n)?1:.14,dt,90);n.grow=approach(n.grow,n===S.hover||n===S.selected||n===S.spot?1.45:1,dt,70)}
   ctx.save();ctx.translate(W/2,H/2);ctx.scale(k,k);ctx.translate(-S.cam.x,-S.cam.y)
   // edges
   ctx.lineCap='round'
@@ -115,7 +115,7 @@ function draw(t,dt){
     ctx.globalAlpha=a
     ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(n.x,n.y-r*1.25);ctx.lineTo(n.x+r*1.25,n.y);ctx.lineTo(n.x,n.y+r*1.25);ctx.lineTo(n.x-r*1.25,n.y);ctx.closePath();ctx.fill()
     if(n.f>.5&&r*k>3){ctx.fillStyle='#fff';ctx.globalAlpha=a*.85;ctx.fillRect(n.x-r*.3,n.y-r*.3,r*.6,r*.6)}
-    if(n===S.selected)reticle(n,r,t,k)
+    if(n===S.selected||n===S.spot)reticle(n,r,t,k)
     if(n.ai){const p=(t-n.ai.t)/2600;if(p>=1)n.ai=null;else{ctx.strokeStyle=agentColor(n.ai.agent);ctx.lineWidth=2/k
       for(const off of [0,.33,.66]){const q=(p*1.5+off)%1;ctx.globalAlpha=(1-p)*(1-q);ctx.beginPath();ctx.arc(n.x,n.y,r+easeOut(q)*38/k,0,7);ctx.stroke()};busy=true}}
     if(n.ripple){const p=(t-n.ripple)/700;if(p>=1)n.ripple=0;else{ctx.globalAlpha=(1-p)*.8;ctx.strokeStyle=c;ctx.lineWidth=1.5/k;ctx.beginPath();ctx.arc(n.x,n.y,r+easeOut(p)*40/k,0,7);ctx.stroke();busy=true}}}
@@ -162,7 +162,7 @@ let roLast=''
 function readout(){const z=S.cam.k.toFixed(2),p=`${Math.round(S.cam.x)}, ${Math.round(-S.cam.y)}`;if(z+p===roLast)return;roLast=z+p;$('#ro-zoom').textContent=z;$('#ro-pos').textContent=p}
 
 /* ---------- Camera ---------- */
-function visibleArea(){const left=W>760?(S.nav?64:248):16,right=W>760&&S.selected?(Math.min(480,W-32)+40):16,top=70,bottom=80;return {l:left,r:W-right,t:top,b:H-bottom}}
+function visibleArea(){const left=W>760?(palette.classList.contains('open')?480:S.nav?64:248):16,right=W>760&&S.selected?(Math.min(480,W-32)+40):16,top=70,bottom=80;return {l:left,r:W-right,t:top,b:H-bottom}}
 function fitTarget(N=S.nodes.filter(visible)){if(!N.length)return null
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const n of N){x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x);y1=Math.max(y1,n.y)}
   const A=visibleArea(),k=clamp(Math.min((A.r-A.l)/(x1-x0+80),(A.b-A.t)/(y1-y0+80)),.25,1.6)
@@ -189,8 +189,10 @@ sky.addEventListener('pointermove',e=>{
   else{S.cam.x-=dx/S.cam.k;S.cam.y-=dy/S.cam.k;d.vx=d.vx*.6+dx/dt*.4;d.vy=d.vy*.6+dy/dt*.4}
   d.lx=e.clientX;d.ly=e.clientY;d.lt=now;wake()})
 function endDrag(e){const d=S.drag;S.drag=null;sky.classList.remove('grabbing');if(!d)return
+  // While searching, the sky stays live: drag and zoom to look around, click to leave the search.
+  const searching=!d.moved&&palette.classList.contains('open');if(searching)closePalette(!d.node)
   if(d.node){d.node.pin=null;if(!d.moved)select(d.node.id)}
-  else if(!d.moved){if(S.selected)closeDrawer();else if(S.match)clearMatch()}
+  else if(!d.moved&&!searching){if(S.selected)closeDrawer();else if(S.match)clearMatch()}
   else if(performance.now()-d.lt<80&&!reduced)S.camVel={x:d.vx,y:d.vy}
   wake()}
 sky.addEventListener('pointerup',endDrag);sky.addEventListener('pointercancel',endDrag)
@@ -420,35 +422,38 @@ $('#ai-feed').addEventListener('click',e=>{const b=e.target.closest('[data-id]')
 
 /* ---------- Command palette ---------- */
 const palette=$('#palette'),pin=$('#palette-input');let results=[],active=0,pTimer
-function closePalette(){closeOverlay(palette);setMatch(null)}
+function closePalette(restore=true){closeOverlay(palette);S.spot=null;const had=S.match;setMatch(null);if(restore&&had&&S.camBefore)flyTo(S.camBefore,400)}
 // The stars behind the results light up while you type; ⇧↵ keeps them lit on the map.
 function setMatch(rows){S.match=rows?.length?new Set(rows.map(r=>S.byId.get(r.id)).filter(Boolean)):null;if(!S.match?.size)S.match=null
-  palette.classList.toggle('see',!!S.match);if(!S.match)$('#match-chip').classList.add('hidden');wake()}
+  if(!S.match)$('#match-chip').classList.add('hidden');wake()}
 function clearMatch(){setMatch(null)}
 function showAll(){const q=pin.value.trim(),N=[...(S.match||[])];if(!N.length)return
-  closeOverlay(palette);palette.classList.remove('see');setView('atlas');if(S.selected||S.note)closeDrawer()
+  closeOverlay(palette);S.spot=null;setView('atlas');if(S.selected||S.note)closeDrawer()
   if(N.some(n=>S.hidden.has(n.kind))){N.forEach(n=>S.hidden.delete(n.kind));renderKinds()}
   $('#match-text').textContent=`${N.length} star${N.length===1?'':'s'} · “${q}”`;$('#match-chip').classList.remove('hidden')
   const f=fitTarget(N);if(f)flyTo(f)}
 $('#match-clear').addEventListener('click',clearMatch)
 function openOverlay(el){el.classList.add('open');el.setAttribute('aria-hidden','false')}
 function closeOverlay(el){el.classList.remove('open');el.setAttribute('aria-hidden','true')}
-function openPalette(){openOverlay(palette);pin.value='';paletteSearch();setTimeout(()=>pin.focus(),20)}
+function openPalette(){S.camBefore={...S.cam};openOverlay(palette);pin.value='';paletteSearch();setTimeout(()=>pin.focus(),20)}
 async function paletteSearch(){const q=pin.value.trim()
   if(!q)results=S.notes.slice(0,8)
   else{let r;try{r=await api('/api/notes?'+new URLSearchParams({q}))}catch{r=[]};if(pin.value.trim()!==q)return
     const lq=q.toLowerCase();results=r.sort((a,b)=>(b.title.toLowerCase().includes(lq))-(a.title.toLowerCase().includes(lq))).slice(0,30)}
-  active=0;setMatch(q?results:null);renderResults()}
+  active=0;setMatch(q?results:null);renderResults()
+  // Fly the camera to what was found, into the space beside the search column.
+  if(S.match&&S.view==='atlas'){const f=fitTarget([...S.match]);if(f)flyTo(f,400)}}
 function renderResults(){const q=pin.value.trim(),hl=s=>q?esc(s).replace(new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig'),'<mark>$1</mark>'):esc(s)
   $('#palette-results').innerHTML=(q&&S.match?`<button class="show-all" id="show-all"><span>⌖ Show ${S.match.size} on map</span><kbd>⇧↵</kbd></button>`:'')+(q?'':'<div class="label" style="padding:8px 12px 4px">Recent</div>')+(results.length?results.map((n,i)=>`<button class="result ${i===active?'active':''}" data-i="${i}" role="option" style="--c:${color(n.kind)}"><i></i><span><span class="r-title">${hl(n.title)}</span><span class="r-ex">${esc(n.excerpt||'')}</span></span><small>${esc(one(n.kind))}</small></button>`).join(''):'<div class="empty">No memory matches that.</div>')
-  $('#palette-results .active')?.scrollIntoView({block:'nearest'})}
+  $('#palette-results .active')?.scrollIntoView({block:'nearest'});spot()}
+// The highlighted result gets a target lock on the sky, so you can see which star it is.
+function spot(){const n=S.byId.get(results[active]?.id)||null;if(n!==S.spot){S.spot=n;if(n)n.ripple=performance.now();wake()}}
 pin.addEventListener('input',()=>{clearTimeout(pTimer);pTimer=setTimeout(paletteSearch,90)})
 pin.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active=clamp(active+(e.key==='ArrowDown'?1:-1),0,results.length-1);renderResults()}
   if(e.key==='Enter'&&e.shiftKey){e.preventDefault();return showAll()}
-  if(e.key==='Enter'&&results[active]){closePalette();setView('atlas');select(results[active].id)}})
-$('#palette-results').addEventListener('click',e=>{if(e.target.closest('#show-all'))return showAll();const b=e.target.closest('[data-i]');if(b){closePalette();setView('atlas');select(results[+b.dataset.i].id)}})
-$('#palette-results').addEventListener('pointermove',e=>{const b=e.target.closest('[data-i]');if(b&&+b.dataset.i!==active){$$('.result').forEach(x=>x.classList.toggle('active',x===b));active=+b.dataset.i}})
-palette.addEventListener('click',e=>{if(e.target===palette)closePalette()})
+  if(e.key==='Enter'&&results[active]){closePalette(false);setView('atlas');select(results[active].id)}})
+$('#palette-results').addEventListener('click',e=>{if(e.target.closest('#show-all'))return showAll();const b=e.target.closest('[data-i]');if(b){closePalette(false);setView('atlas');select(results[+b.dataset.i].id)}})
+$('#palette-results').addEventListener('pointermove',e=>{const b=e.target.closest('[data-i]');if(b&&+b.dataset.i!==active){$$('.result').forEach(x=>x.classList.toggle('active',x===b));active=+b.dataset.i;spot()}})
 $('#open-palette').addEventListener('click',openPalette)
 
 /* ---------- Editor ---------- */
