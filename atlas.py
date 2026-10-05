@@ -24,7 +24,10 @@ import semantic
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("MEMORY_ATLAS_HOME", Path.home() / "Documents" / "Memory Atlas"))
 DB_PATH = DATA_DIR / "memory.sqlite3"
-ATLAS_VAULT = DATA_DIR / "Vault"
+# The vault can live elsewhere (e.g. iCloud Drive): the path is in a one-line file next to the database.
+# When it is set, only the desktop app touches the vault, and Claude and Codex reach it through the app.
+VAULT_SETTING = DATA_DIR / "vault-path"
+ATLAS_VAULT = Path(VAULT_SETTING.read_text().split("\n")[0].strip()).expanduser() if VAULT_SETTING.is_file() else DATA_DIR / "Vault"
 TRASH = ATLAS_VAULT / ".trash"  # Obsidian's own vault trash folder, so both apps agree on where deleted notes go
 VAULT = Path.home() / "Documents" / "Obsidian Vault"
 SCHEMA = """
@@ -442,11 +445,19 @@ def sync_vault(db):
     """Refresh the SQLite search/index from Markdown edits and new vault files."""
     if not ATLAS_VAULT.is_dir():
         return
-    files = sorted(p for p in ATLAS_VAULT.rglob("*.md") if not {"Attachments", ".trash"} & set(p.relative_to(ATLAS_VAULT).parts))
-    parsed = []
+    try: files = sorted(p for p in ATLAS_VAULT.rglob("*.md") if not {"Attachments", ".trash"} & set(p.relative_to(ATLAS_VAULT).parts))
+    except PermissionError: return
+    # iCloud keeps both sides of a clash as "note.md" and "note 2.md" with the same id; the newest one wins.
+    notes = []
     for path in files:
+        try: notes.append((path, parse_vault_note(path), path.stat().st_mtime))
+        except OSError: continue
+    newest = {}
+    for path, note, mtime in notes:
+        if note["id"] not in newest or mtime > newest[note["id"]][2]: newest[note["id"]] = (path, note, mtime)
+    parsed = []
+    for path, note, _mtime in sorted(newest.values(), key=lambda x: str(x[0])):
         try:
-            note = parse_vault_note(path)
             old = db.execute("SELECT * FROM notes WHERE id=?", (note["id"],)).fetchone()
             if old:
                 if old["title"] != note["title"] or old["body"].rstrip() != note["body"].rstrip() or old["kind"] != note["kind"]:
@@ -486,6 +497,8 @@ def sync_vault(db):
     # A Markdown file deleted from the Atlas vault deletes its memory (undoable). A file that was only renamed
     # still carries the note's id in its front matter, so it is found above and is not treated as gone.
     live = {note["id"] for _path, note in parsed}
+    # A vault folder with nothing in it at all is unreachable (not synced yet, no permission), not emptied on purpose.
+    if not live and not any(ATLAS_VAULT.iterdir()): db.commit(); return
     for row in db.execute("SELECT id,source_key FROM notes WHERE source_key LIKE '%.md'").fetchall():
         key = Path(row["source_key"])
         if ATLAS_VAULT in key.parents and "Attachments" not in key.parts and row["id"] not in live and not key.exists():
@@ -738,6 +751,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/daily": return self.send_json(daily())
             if self.path=="/api/pin": return self.send_json(toggle_pin(data["id"]))
             if self.path=="/api/delete": return self.send_json(delete(data["id"]))
+            if self.path=="/api/tool": return self.send_json(run_tool(data["tool"], data.get("args", {}), data.get("agent"), data.get("session")))
             self.send_error(404)
         except (ValueError,KeyError,sqlite3.Error) as exc: self.send_json({"error":str(exc)},400)
     def serve(self,path,mime):
@@ -746,7 +760,26 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type",mime); self.send_header("Content-Length",str(len(data))); self.end_headers(); self.wfile.write(data)
 
 
+def adopt_vault():
+    """A second line "from <old vault>" in vault-path asks the app to move in: copy every file the new vault lacks
+    or has an older copy of, then keep the old folder as a backup. The app does it because only it may use iCloud."""
+    lines = VAULT_SETTING.read_text().splitlines() if VAULT_SETTING.is_file() else []
+    if len(lines) < 2 or not lines[1].startswith("from "): return
+    old = Path(lines[1][5:].strip()).expanduser()
+    if old.is_dir():
+        copied = 0
+        for src in old.rglob("*"):
+            if not src.is_file() or src.name == ".DS_Store": continue
+            dst = ATLAS_VAULT / src.relative_to(old)
+            if dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime: continue
+            dst.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(src, dst); copied += 1
+        old.rename(old.with_name(old.name + " (before iCloud)"))
+        print(f"Moved into {ATLAS_VAULT}: {copied} files copied; the old vault is kept as '{old.name} (before iCloud)'.", flush=True)
+    VAULT_SETTING.write_text(lines[0] + "\n")
+
+
 def serve(host="127.0.0.1",port=8764):
+    adopt_vault()
     connect().close()
     server=ThreadingHTTPServer((host,port),Handler)
     print(f"Memory Atlas running at http://{host}:{port}",flush=True)
@@ -760,6 +793,51 @@ TOOLS=[
  {"name":"memory_save","description":"Save a useful fact to shared memory. Keep it concise and durable; use links for related knowledge.","inputSchema":{"type":"object","properties":{"id":{"type":"string","description":"Existing id to update; omit to create"},"title":{"type":"string"},"body":{"type":"string"},"kind":{"type":"string"},"links":{"type":"array","items":{"type":"string"}}},"required":["title","body"]}},
  {"name":"memory_undo","description":"Undo the latest saved change, optionally limited to one memory id.","inputSchema":{"type":"object","properties":{"id":{"type":"string"}}}},
 ]
+
+TOOL_LOCK = threading.Lock()
+
+
+def run_tool(name, a, agent=None, session=None):
+    """Run one MCP tool and record which assistant used it. Shared by the MCP loop and the desktop app."""
+    with TOOL_LOCK:
+        saved = dict(AGENT)
+        if agent: AGENT.update(name=agent, session=session)
+        try:
+            if name=="memory_search":
+                result=search_notes(a.get("query",""),a.get("kind","all"),min(int(a.get("limit",15)),50)); touched=[r["id"] for r in result[:10]]; act="search"
+            elif name=="memory_brief":
+                result=brief(a.get("topic",""),min(int(a.get("limit",10)),25),min(int(a.get("max_chars",4000)),20000)); touched=[f["id"] for f in result["facts"]]; act="brief"
+            elif name=="memory_read":
+                result=get_note(a.get("id","")) if a.get("id") else None
+                if result is None and a.get("title"):
+                    db=connect(); row=db.execute("SELECT id FROM notes WHERE title=? COLLATE NOCASE",(a["title"],)).fetchone(); db.close(); result=get_note(row["id"]) if row else None
+                result=read_capped(result,a.get("offset",0),a.get("max_chars",MAX_READ)); touched=[result["id"]] if result else []; act="read"
+            elif name=="memory_save": result=save_note(a); touched=[result["id"]]; act="save"
+            elif name=="memory_undo": result=undo_last(a.get("id")); touched=[result["id"]] if result and result.get("id") else []; act="undo"
+            else: raise ValueError("unknown tool")
+            if touched: db=connect(); log_access(db,touched,act); db.close()
+            return result
+        finally:
+            AGENT.clear(); AGENT.update(saved)
+
+
+APP_URL = "http://127.0.0.1:8764"
+
+
+def call_app(name, args):
+    """Hand a tool call to the desktop app, which owns the vault; open the app if it isn't running."""
+    import urllib.request, urllib.error, subprocess
+    body = json.dumps({"tool": name, "args": args, "agent": AGENT["name"], "session": AGENT["session"]}).encode()
+    for attempt in range(40):
+        try:
+            req = urllib.request.Request(APP_URL + "/api/tool", data=body, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read())
+        except urllib.error.HTTPError as e: raise ValueError(json.loads(e.read() or b"{}").get("error", str(e)))
+        except (urllib.error.URLError, ConnectionError):
+            if attempt == 0: subprocess.run(["open", "-g", "-b", "local.memoryatlas.app"], check=False)
+            time.sleep(0.25)
+    raise ValueError("The Memory Atlas app isn't running and didn't start. Open it and try again.")
+
 
 def mcp():
     def respond(obj): sys.stdout.write(json.dumps(obj,ensure_ascii=False)+"\n"); sys.stdout.flush()
@@ -776,19 +854,7 @@ def mcp():
             elif method=="tools/list": respond({"jsonrpc":"2.0","id":ident,"result":{"tools":TOOLS}})
             elif method=="tools/call":
                 p=msg.get("params",{}); a=p.get("arguments",{}); name=p.get("name")
-                if name=="memory_search":
-                    result=search_notes(a.get("query",""),a.get("kind","all"),min(int(a.get("limit",15)),50)); touched=[r["id"] for r in result[:10]]; act="search"
-                elif name=="memory_brief":
-                    result=brief(a.get("topic",""),min(int(a.get("limit",10)),25),min(int(a.get("max_chars",4000)),20000)); touched=[f["id"] for f in result["facts"]]; act="brief"
-                elif name=="memory_read":
-                    result=get_note(a.get("id","")) if a.get("id") else None
-                    if result is None and a.get("title"):
-                        db=connect(); row=db.execute("SELECT id FROM notes WHERE title=? COLLATE NOCASE",(a["title"],)).fetchone(); db.close(); result=get_note(row["id"]) if row else None
-                    result=read_capped(result,a.get("offset",0),a.get("max_chars",MAX_READ)); touched=[result["id"]] if result else []; act="read"
-                elif name=="memory_save": result=save_note(a); touched=[result["id"]]; act="save"
-                elif name=="memory_undo": result=undo_last(a.get("id")); touched=[result["id"]] if result and result.get("id") else []; act="undo"
-                else: raise ValueError("unknown tool")
-                if touched: db=connect(); log_access(db,touched,act); db.close()
+                result=call_app(name,a) if VAULT_SETTING.is_file() else run_tool(name,a)
                 respond({"jsonrpc":"2.0","id":ident,"result":{"content":[{"type":"text","text":json.dumps(result,ensure_ascii=False)}]}})
             elif ident is not None: respond({"jsonrpc":"2.0","id":ident,"error":{"code":-32601,"message":"Method not found"}})
         except Exception as exc:

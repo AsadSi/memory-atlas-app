@@ -119,6 +119,36 @@ def test_delete_removes_note_and_file_and_undo_restores_them(atlas):
     assert path.is_file() and not trashed.exists() and atlas.trash() == []
 
 
+def test_vault_setting_conflict_copies_and_unreachable_vault(atlas, tmp_path):
+    n = atlas.save_note({"title": "clash", "kind": "memory", "body": "old"})
+    path = Path(atlas.connect().execute("SELECT source_key FROM notes WHERE id=?", (n["id"],)).fetchone()[0])
+    copy = path.with_name(path.stem + " 2.md")  # iCloud's name for the other side of a clash
+    copy.write_text(path.read_text().replace("old", "newer"))
+    os.utime(path, (1, 1))
+    assert "newer" in atlas.get_note(n["id"])["body"]
+    # Pointing at a vault folder that shows nothing (not synced yet) must not delete anything.
+    (tmp_path / "vault-path").write_text(str(tmp_path / "empty-vault"))
+    (tmp_path / "empty-vault").mkdir()
+    import importlib; mod = importlib.reload(atlas)
+    assert mod.ATLAS_VAULT == tmp_path / "empty-vault"
+    assert mod.get_note(n["id"]) is not None
+
+
+def test_desktop_app_runs_tools_for_assistants(atlas):
+    import http.client, json as js, threading
+    atlas.save_note({"title": "bridge", "kind": "memory", "body": "reached through the app"})
+    server = atlas.ThreadingHTTPServer(("127.0.0.1", 0), atlas.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    c = http.client.HTTPConnection("127.0.0.1", server.server_port)
+    c.request("POST", "/api/tool", body=js.dumps({"tool": "memory_search", "args": {"query": "bridge"}, "agent": "claude", "session": "s1"}),
+              headers={"Host": f"127.0.0.1:{server.server_port}", "Content-Type": "application/json"})
+    found = js.loads(c.getresponse().read())
+    assert found[0]["title"] == "bridge"
+    assert atlas.connect().execute("SELECT agent FROM access ORDER BY id DESC").fetchone()[0] == "claude"
+    assert atlas.AGENT["name"] == "you"  # the app's own identity is restored after the call
+    server.shutdown()
+
+
 def test_api_refuses_other_sites(atlas):
     import http.client, threading
     server = atlas.ThreadingHTTPServer(("127.0.0.1", 0), atlas.Handler)
