@@ -1,7 +1,8 @@
 # Memory Atlas
 
-Local-first Mac app and shared Claude/Codex MCP server. The app, memories,
-links, document attachments, and undo history stay on this Mac.
+Local-first Mac app, iPhone app and shared Claude/Codex MCP server. Memories are
+Markdown files in a vault in iCloud Drive; the Mac app owns that vault, and Claude
+and Codex reach it through the app.
 
 ## Native Mac app
 
@@ -15,7 +16,7 @@ vault in Finder). It uses the same local Python API and SQLite database as the
 Claude/Codex MCP tools, requires macOS 26 or later and Xcode Command Line Tools,
 and starts the local service itself if it is not running. The script builds a
 `.app` bundle in `dist/` and opens it. The icon is drawn by
-`assets/make-icon.swift` into `assets/AppIcon.icns`. The database lives at `~/Documents/Memory Atlas/memory.sqlite3`.
+`assets/make-icon.swift` into `assets/AppIcon.icns`.
 
 ## Everyday notes
 
@@ -30,18 +31,56 @@ and starts the local service itself if it is not running. The script builds a
 
 Tests: `uvx pytest tests`.
 
-## Obsidian vault
+## The vault (iCloud Drive)
 
-Atlas keeps human-readable Markdown files in `~/Documents/Memory Atlas/Vault/`,
-organized into `Memories`, `Personal`, `Rules`, `Playbooks`, `History`,
-`Documents`, and `Notes`, with attachments in `Attachments`. Related memories
-are stored as Obsidian `[[wikilinks]]`. The native app can open this folder in
-Finder. SQLite remains the fast search, graph, MCP, and undo index; note content
-is also written to the Markdown files. Run `python3 atlas.py export-vault` to
-materialize existing indexed memories into the vault.
+Every memory is a Markdown file in the vault, organized into `Memories`, `Personal`,
+`Rules`, `Playbooks`, `History`, `Documents` and `Notes`, with attachments in
+`Attachments` and deleted notes in `.trash`. Related memories are Obsidian
+`[[wikilinks]]`. SQLite (`~/Documents/Memory Atlas/memory.sqlite3`) is the search,
+graph, MCP and undo index and is refreshed from the files.
 
-For browser access, run `./start.sh` and open http://127.0.0.1:8764. Stop the
-local service with `./stop.sh`.
+The vault lives in iCloud Drive at `iCloud Drive/Memory Atlas`. The one-line file
+`~/Documents/Memory Atlas/vault-path` holds its path; without that file the vault is
+`~/Documents/Memory Atlas/Vault/`.
+
+With `vault-path` set, **only the desktop app touches the vault on the Mac**. The app starts
+`atlas.py serve` itself, and the Claude/Codex MCP server (`atlas.py mcp`) sends every
+tool call to the app's `POST /api/tool` at `http://127.0.0.1:8764` instead of opening
+the files. If the app isn't running, the MCP server opens it in the background
+(`local.memoryatlas.app`) and waits. To use the browser UI, open the app and go to
+http://127.0.0.1:8764; `./start.sh` / `./stop.sh` are for the vault-in-Documents
+setup only.
+
+Moving the vault: a second line `from <old vault>` in `vault-path` makes the app copy
+every missing or newer file into the new vault on its next start, rename the old
+folder to `<name> (before iCloud)` and drop that line. The previous vault is kept as
+`~/Documents/Memory Atlas/Vault (before iCloud)`. When iCloud leaves conflict copies,
+the newest file wins, and a vault that reads as empty or unreadable never deletes
+memories.
+
+`python3 atlas.py export-vault` writes every indexed memory out to the vault.
+
+## iPhone app
+
+`ios/` is a SwiftUI app (iOS 18+, `com.example.MemoryAtlas`) that reads and writes the
+same Markdown files directly: read, search, capture, edit, delete and the star map.
+In the Library screen, pick the `Memory Atlas` folder in iCloud Drive to share the vault
+with the Mac, Claude and Codex; until you do, it keeps a vault on the phone only.
+
+The Xcode project is generated with XcodeGen from `ios/project.yml`. To build and
+install on a plugged-in, unlocked iPhone:
+
+```sh
+ios/scripts/install-phone.sh
+```
+
+It runs `xcodegen generate`, builds with manual signing and installs and launches
+the app with `devicectl` (set `DEVICE=<udid>` to choose a phone). Signing uses the
+"Memory Atlas Development" provisioning profile (team `YOURTEAMID`), created through
+the App Store Connect API with the key in `~/.appstoreconnect/`: `memory-atlas.env`
+holds `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH`, and the `.p8` key is in
+`private_keys/`. The script picks the profile by name and signs with the
+certificate inside it.
 
 ## First-time setup
 
@@ -68,5 +107,6 @@ all Codex workspaces, run `python3 install.py` from a normal Terminal session.
 - `memory_save` creates or updates a memory and can connect related titles or ids.
 - `memory_undo` reverses the latest saved change.
 
-All note text, graph edges, revisions, and imported PDF bytes are stored in the
-single SQLite database. The original Obsidian vault is left intact as an archive.
+Graph edges, revisions and imported PDF bytes are kept in the SQLite database next to
+the indexed note text. The original Obsidian vault (`~/Documents/Obsidian Vault`) is
+left intact as an archive.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build Memory Atlas and install it on the iPhone plugged into this Mac.
-# Signing uses the development profile made through the App Store Connect API (see the README in ios/).
+# Signing uses the development profile made through the App Store Connect API (see "iPhone app" in README.md).
 set -eu
 cd "$(dirname "$0")/.."
 DEVICE=${DEVICE:-$(xcrun devicectl list devices 2>/dev/null | awk '/available \(paired\)/ && /iPhone/ {for(i=1;i<=NF;i++) if ($i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$/) print $i; exit}')}
