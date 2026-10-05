@@ -1,0 +1,140 @@
+import importlib
+import os
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+MODELS = Path.home() / "Documents" / "Memory Atlas" / "models"
+
+
+@pytest.fixture
+def atlas(tmp_path, monkeypatch):
+    if MODELS.exists(): (tmp_path / "models").symlink_to(MODELS)
+    monkeypatch.setenv("MEMORY_ATLAS_HOME", str(tmp_path))
+    import atlas as mod
+    return importlib.reload(mod)
+
+
+def test_toggle_flips_one_task_and_rejects_stale_lines(atlas):
+    n = atlas.save_note({"title": "list", "kind": "note", "body": "---\na: b\n---\n- [ ] one\n- [x] two"})
+    assert atlas.toggle_task(n["id"], 3)["body"].endswith("- [x] one\n- [x] two")
+    assert atlas.toggle_task(n["id"], 4)["body"].endswith("- [x] one\n- [ ] two")
+    with pytest.raises(ValueError): atlas.toggle_task(n["id"], 0)
+    with pytest.raises(ValueError): atlas.toggle_task(n["id"], 99)
+
+
+def test_capture_routes_to_named_note_or_daily(atlas):
+    atlas.save_note({"title": "watchlist", "kind": "personal", "body": "Shows:\n- [ ] Bleach\n\nMore later."})
+    n = atlas.capture("Watchlist: Frieren")
+    assert n["title"] == "watchlist" and "- [ ] Bleach\n- [ ] Frieren\n\nMore later." in n["body"]
+    d = atlas.capture("call the bank: tomorrow")  # no memory by that name, so it is a daily line
+    assert d["title"] == date.today().isoformat() and "call the bank: tomorrow" in d["body"]
+    assert atlas.daily()["id"] == d["id"]
+    with pytest.raises(ValueError): atlas.capture("  ")
+
+
+def test_today_groups_by_due_and_priority(atlas):
+    t = date.today()
+    atlas.save_note({"title": "plan", "kind": "note", "body": "\n".join([
+        f"- [ ] late due:{t - timedelta(days=1)}", f"- [ ] now due:{t}", f"- [ ] soon due:{t + timedelta(days=3)}",
+        f"- [ ] far due:{t + timedelta(days=30)}", "- [ ] !urgent", f"- [x] done due:{t}", "- [ ] bad due:2026-13-40"])})
+    got = [(x["group"], x["text"]) for x in atlas.today_tasks()]
+    assert got == [("overdue", "late"), ("today", "now"), ("week", "soon"), ("top", "urgent")]
+
+
+def test_pin_toggles(atlas):
+    n = atlas.save_note({"title": "p", "kind": "note", "body": "x"})
+    assert atlas.toggle_pin(n["id"]) == {"pinned": True} and atlas.get_note(n["id"])["pinned"]
+    assert atlas.toggle_pin(n["id"]) == {"pinned": False}
+
+
+def test_repath_and_relocate(atlas, tmp_path):
+    import semantic
+    (tmp_path / "code" / "clients" / "smartfilm").mkdir(parents=True)
+    index = {"smartfilm": {tmp_path / "code" / "clients" / "smartfilm"}}
+    assert semantic.relocate(f"{tmp_path}/code/smartfilm-dk", index) == f"{tmp_path}/code/clients/smartfilm"
+    assert semantic.relocate(f"{tmp_path}/code/nothing-here", index) is None
+    n = atlas.save_note({"title": "s", "kind": "memory", "body": "Repo `~/old/smartfilm-dk`."})
+    out = atlas.health_action({"action": "repath", "id": n["id"], "old": "~/old/smartfilm-dk", "new": "~/code/clients/smartfilm"})
+    assert "`~/code/clients/smartfilm`" in out["body"]
+    with pytest.raises(ValueError): atlas.health_action({"action": "repath", "id": n["id"], "old": "~/old/smartfilm-dk", "new": "x"})
+
+
+@pytest.mark.skipif(not MODELS.exists(), reason="embedding model not installed")
+def test_auto_link_on_create_only(atlas):
+    text = "Sourdough bread baking: feed the starter, autolyse the flour and water, stretch and fold, cold proof overnight, bake in a dutch oven at 250C."
+    a = atlas.save_note({"title": "Sourdough method", "kind": "personal", "body": text})
+    b = atlas.save_note({"title": "Sourdough notes", "kind": "personal", "body": text + " Score the loaf before baking."})
+    assert a["id"] in [x["id"] for x in b["links"]]
+    c = atlas.save_note({"title": "Bread chosen", "kind": "personal", "body": text, "links": []})
+    assert c["links"] == []
+    short = atlas.save_note({"title": "Sourdough", "kind": "personal", "body": "bread"})
+    assert short["links"] == []
+
+
+def test_force_import_keeps_atlas_memories(atlas, tmp_path, monkeypatch):
+    vault = tmp_path / "obsidian"; vault.mkdir(); (vault / "old.md").write_text("from obsidian")
+    monkeypatch.setattr(atlas, "VAULT", vault)
+    atlas.import_vault()
+    mine = atlas.save_note({"title": "made here", "kind": "memory", "body": "keep me"})
+    atlas.toggle_pin(mine["id"])
+    atlas.import_vault(force=True)
+    db = atlas.connect()
+    assert db.execute("SELECT count(*) FROM revisions WHERE note_id=?", (mine["id"],)).fetchone()[0] >= 1
+    assert db.execute("SELECT 1 FROM pinned WHERE note_id=?", (mine["id"],)).fetchone()
+    assert db.execute("SELECT 1 FROM notes WHERE title='old'").fetchone()
+
+
+def test_vault_edits_persist_and_deleted_files_delete(atlas):
+    n = atlas.save_note({"title": "edited outside", "kind": "memory", "body": "before"})
+    path = Path(atlas.connect().execute("SELECT source_key FROM notes WHERE id=?", (n["id"],)).fetchone()[0])
+    path.write_text(path.read_text().replace("before", "after"))
+    atlas.get_note(n["id"])  # a read path syncs, then closes its connection
+    assert "after" in atlas.connect().execute("SELECT body FROM notes WHERE id=?", (n["id"],)).fetchone()[0]
+    path.unlink()
+    assert atlas.get_note(n["id"]) is None
+    assert atlas.undo_last(n["id"])  # deletion is recorded, so it can be undone
+
+
+def test_delete_removes_note_and_file_and_undo_restores_them(atlas):
+    a = atlas.save_note({"title": "keeper", "kind": "memory", "body": "stays"})
+    b = atlas.save_note({"title": "doomed", "kind": "memory", "body": "goes", "links": [a["id"]]})
+    atlas.save_note({"id": a["id"], "title": "keeper", "kind": "memory", "body": "stays", "links": [b["id"]]})
+    path = Path(atlas.connect().execute("SELECT source_key FROM notes WHERE id=?", (b["id"],)).fetchone()[0])
+    assert atlas.delete(b["id"]) == {"ok": True, "id": b["id"]}
+    assert atlas.get_note(b["id"]) is None and not path.exists()
+    with pytest.raises(ValueError): atlas.delete(b["id"])
+    restored = atlas.undo_last(b["id"])
+    assert restored["title"] == "doomed"
+    assert b["id"] in {x["id"] for x in atlas.get_note(a["id"])["links"]}
+    assert Path(atlas.connect().execute("SELECT source_key FROM notes WHERE id=?", (b["id"],)).fetchone()[0]).is_file()
+
+
+def test_api_refuses_other_sites(atlas):
+    import http.client, threading
+    server = atlas.ThreadingHTTPServer(("127.0.0.1", 0), atlas.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_port
+
+    def call(method, path, headers, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", port); c.request(method, path, body=body, headers=headers)
+        return c.getresponse().status
+
+    own = {"Host": f"127.0.0.1:{port}"}
+    assert call("GET", "/api/stats", own) == 200
+    assert call("GET", "/api/stats", {"Host": f"evil.test:{port}"}) == 403
+    assert call("POST", "/api/daily", own | {"Content-Type": "text/plain"}, "{}") == 403
+    assert call("POST", "/api/daily", own | {"Content-Type": "application/json", "Origin": "https://evil.test"}, "{}") == 403
+    assert call("POST", "/api/daily", own | {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"}, "{}") == 200
+    server.shutdown()
+
+
+def test_installer_handles_missing_claude_md(tmp_path, monkeypatch):
+    import install
+    monkeypatch.setattr(install, "HOME", tmp_path)
+    install.install_claude_memory_instructions()
+    assert "## Memory Atlas" in (tmp_path / ".claude" / "CLAUDE.md").read_text()

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#030307"><title>Memory Atlas</title>
+  <link rel="preload" href="/static/fonts/rajdhani-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/sharetechmono-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%224%22 y=%224%22 width=%228%22 height=%228%22 fill=%22%2300f0ff%22 transform=%22rotate(45 8 8)%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <canvas id="sky" aria-label="Knowledge graph. Drag to pan, scroll to zoom, select a star to read it."></canvas>
+
+  <header class="hud hud-top">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span><div><div class="brand-name">Memory<b>//</b>Atlas</div><span class="brand-sub">Shared memory · local node</span></div></div>
+    <button class="search-trigger press" id="open-palette" aria-label="Search memories">
+      <span class="prompt">&gt;</span><span class="text">search or jump to<span class="caret" aria-hidden="true"></span></span><kbd>⌘K</kbd>
+    </button>
+    <button class="btn primary press" id="new-memory"><span aria-hidden="true">+</span><span class="wide">New memory</span></button>
+  </header>
+  <div class="hud match-chip hidden" id="match-chip"><span id="match-text"></span><button class="press" id="match-clear" aria-label="Clear search highlight">×</button></div>
+
+  <nav class="hud hud-left" aria-label="Navigator">
+    <div id="pins" class="hud-sec"></div>
+    <div class="label nav-row"><span>Constellations</span><span id="visible-count"></span><button class="press nav-toggle" id="nav-toggle" aria-label="Collapse navigator" aria-expanded="true">‹</button></div>
+    <div id="kinds" class="kinds"></div>
+    <div id="meter" class="meter" aria-hidden="true"></div>
+    <div class="hud-foot" id="stat-line">—</div>
+    <div id="today" class="hud-sec"></div>
+  </nav>
+
+  <div class="hud hud-readout" aria-hidden="true">
+    <div>Zoom <b id="ro-zoom">1.00</b> · Pos <b id="ro-pos">0, 0</b></div>
+    <div><b>/</b> search · <b>F</b> fit</div>
+  </div>
+
+  <div class="hud hud-bottom">
+    <div class="tabs" role="tablist" aria-label="View">
+      <span class="tab-thumb" aria-hidden="true"></span>
+      <button role="tab" class="press" data-view="atlas" aria-selected="true"><span class="num">01</span>Atlas</button>
+      <button role="tab" class="press" data-view="library" aria-selected="false"><span class="num">02</span>Library</button>
+      <button role="tab" class="press" data-view="activity" aria-selected="false"><span class="num">03</span>Changes</button>
+      <button role="tab" class="press" data-view="health" aria-selected="false"><span class="num">04</span>Health<sup id="health-count"></sup></button>
+    </div>
+  </div>
+
+  <div class="hud hud-zoom" aria-label="Zoom">
+    <button class="press" id="zoom-out" aria-label="Zoom out">−</button>
+    <button class="press" id="fit" aria-label="Fit everything">⌖</button>
+    <button class="press" id="zoom-in" aria-label="Zoom in">+</button>
+  </div>
+
+  <div class="hud hud-feed" id="feed" aria-label="AI activity">
+    <div class="feed-panel">
+      <div class="label">AI activity <span class="legend"><i style="--c:#ff9f1c"></i>Claude <i style="--c:#fcee0a"></i>Codex</span></div>
+      <div id="ai-feed"><div class="feed-empty">Nothing yet. Stars light up when an AI reads or saves.</div></div>
+    </div>
+    <button class="feed-pill press" id="feed-pill" aria-label="AI activity"><i></i>AI<b id="feed-unread"></b></button>
+  </div>
+
+  <div id="tip" class="tip" role="tooltip"></div>
+
+  <aside id="drawer" class="drawer" aria-label="Memory" aria-hidden="true">
+    <div class="drawer-head">
+      <div id="trail" class="trail"></div>
+      <div class="drawer-actions">
+        <button class="icon press" id="locate" aria-label="Show on map" title="Show on map">⌖</button>
+        <button class="icon press" id="pin" aria-label="Pin memory" aria-pressed="false">★</button>
+        <button class="icon press" id="edit" aria-label="Edit memory">✎</button>
+        <button class="icon press" id="delete" aria-label="Delete memory" title="Delete memory">⌫</button>
+        <button class="icon press" id="close-drawer" aria-label="Close">×</button>
+      </div>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <section id="sheet" class="sheet" aria-hidden="true">
+    <div class="sheet-inner">
+      <div class="sheet-head">
+        <div><div class="label" id="sheet-label">Library</div><h2 id="sheet-title">Everything you know</h2></div>
+        <div class="sheet-tools">
+          <input id="library-filter" type="search" placeholder="> filter…" autocomplete="off" spellcheck="false">
+          <button id="undo" class="btn press hidden">↶ Undo latest</button>
+        </div>
+      </div>
+      <div id="sheet-body" class="sheet-body"></div>
+    </div>
+  </section>
+
+  <div id="palette" class="overlay" aria-hidden="true">
+    <div class="palette terminal" role="dialog" aria-label="Search">
+      <div class="terminal-bar"><span>Query <b>//</b> memory index</span><span>↑↓ select · ↵ open · ⇧↵ show on map · esc</span></div>
+      <div class="palette-input"><span class="prompt">&gt;</span><input id="palette-input" placeholder="search your memory" autocomplete="off" spellcheck="false"></div>
+      <div id="palette-results" class="palette-results" role="listbox"></div>
+    </div>
+  </div>
+
+  <div id="capture" class="overlay" aria-hidden="true">
+    <div class="palette terminal" role="dialog" aria-label="Quick capture">
+      <div class="terminal-bar"><span>Capture <b>//</b> one line</span><span>↵ save · esc</span></div>
+      <div class="palette-input"><span class="prompt">+</span><input id="capture-input" placeholder="watchlist: Frieren   ·   or anything for today's note" autocomplete="off" spellcheck="false"></div>
+    </div>
+  </div>
+
+  <div id="modal" class="overlay" aria-hidden="true">
+    <form id="memory-form" class="editor terminal">
+      <div class="terminal-bar"><span>Write <b>//</b> shared memory</span><span>esc to cancel</span></div>
+      <div class="editor-head"><h2 id="modal-title">New memory</h2><button type="button" class="icon press" data-close aria-label="Close">×</button></div>
+      <input type="hidden" id="note-id">
+      <label>Title<input id="note-title" required maxlength="180" placeholder="A clear name for this memory"></label>
+      <label>Type<select id="note-kind"><option value="memory">Memory</option><option value="personal">Personal note</option><option value="rule">Rule</option><option value="playbook">Playbook</option><option value="history">History</option><option value="note">Note</option></select></label>
+      <label>What should be remembered?<textarea id="note-body" rows="11" placeholder="Write the useful, durable context…"></textarea></label>
+      <label>Connect to<input id="note-links" placeholder="Memory titles, separated by commas"></label>
+      <div class="editor-actions"><button type="button" class="btn ghost press" data-close>Cancel</button><button type="submit" class="btn primary press">Save to Atlas</button></div>
+    </form>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
