@@ -200,9 +200,11 @@ struct RootView: View {
         .padding(.horizontal, 12)
     }
 
-    /// Types present in the vault, biggest first (the Mac's constellation order).
+    /// Types present in the vault, personal notes first, then biggest first (as the Mac lists them).
     private var kinds: [(kind: Kind, count: Int)] {
-        Dictionary(grouping: vault.notes, by: \.kind).map { ($0, $1.count) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.kind.rawValue < $1.kind.rawValue }
+        // Your own notes come first, then the rest by size.
+        Dictionary(grouping: vault.notes, by: \.kind).map { ($0, $1.count) }
+            .sorted { ($0.kind == .personal) != ($1.kind == .personal) ? $0.kind == .personal : $0.count != $1.count ? $0.count > $1.count : $0.kind.rawValue < $1.kind.rawValue }
     }
 
     /// The Mac's Relations filter, where the thumb is: tap a type to see only it (again to see all), hold to hide or add one.
@@ -500,6 +502,7 @@ struct NotesView: View {
     var open: (String) -> Void
     var toast: (String) -> Void = { _ in }
     @State private var collection: String?
+    @State private var allToday = false
 
     var body: some View {
         let mine = vault.notes.filter { $0.kind == .personal }, collections = vault.collections
@@ -523,7 +526,10 @@ struct NotesView: View {
                     .buttonStyle(PressStyle())
                     group(collection, Kind.personal.color, collections.first { $0.name == collection }?.notes ?? [], inside: true)
                 } else {
-                    group("Today", Neon.yellow, mine.filter { Calendar.current.isDateInToday($0.modified) })
+                    // Today shows its newest few, so a busy day never pushes the collections down.
+                    let today = mine.filter { Calendar.current.isDateInToday($0.modified) }
+                    group("Today", Neon.yellow, allToday ? today : Array(today.prefix(3)), total: today.count,
+                          action: today.count > 3 ? (allToday ? "SHOW FEWER" : "SHOW ALL \(today.count) ›", { withAnimation(Neon.easeOut) { allToday.toggle() } }) : nil)
                     if !collections.isEmpty {
                         Section {
                             ForEach(collections, id: \.name) { c in
@@ -567,7 +573,7 @@ struct NotesView: View {
     }
 
     /// `inside`: the notes of one collection, so their cards don't repeat its name.
-    @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note], inside: Bool = false, action: (label: String, run: () -> Void)? = nil) -> some View {
+    @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note], inside: Bool = false, total: Int? = nil, action: (label: String, run: () -> Void)? = nil) -> some View {
         if !notes.isEmpty {
             Section {
                 ForEach(notes.map { (key: title + $0.id, note: $0) }, id: \.key) { row in
@@ -576,7 +582,7 @@ struct NotesView: View {
                     }
                     .buttonStyle(PressStyle()).padding(.bottom, 2)
                 }
-            } header: { header(title, c, notes.count, action: action) }
+            } header: { header(title, c, total ?? notes.count, action: action) }
         }
     }
 }

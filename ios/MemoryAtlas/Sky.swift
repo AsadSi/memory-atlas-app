@@ -99,6 +99,17 @@ final class Sky {
         (s.kind == .personal ? s.collection.flatMap { collections[$0] } : nil) ?? anchors[s.kind] ?? .zero
     }
 
+    /// The point a fraction p of the way along a path through these points.
+    static func along(_ points: [CGPoint], _ p: Double) -> CGPoint {
+        let seg = zip(points, points.dropFirst()).map { hypot($1.x - $0.x, $1.y - $0.y) }
+        var r = p * seg.reduce(0, +)
+        for (i, d) in seg.enumerated() {
+            if r <= d { let q = d > 0 ? r / d : 0; return CGPoint(x: points[i].x + (points[i + 1].x - points[i].x) * q, y: points[i].y + (points[i + 1].y - points[i].y) * q) }
+            r -= d
+        }
+        return points.last ?? .zero
+    }
+
     /// Visible personal stars, by collection.
     private var constellations: [String: [Int]] {
         Dictionary(grouping: stars.indices.filter { stars[$0].kind == .personal && stars[$0].collection != nil && stars[$0].vis > 0.01 }) { stars[$0].collection! }
@@ -276,14 +287,23 @@ final class Sky {
             }
         }
 
-        // Each collection: a faint dashed line through its stars, and its name above them.
+        // Each collection: a faint dashed line through its stars, and its name above them. The one holding the
+        // star in focus lights up, its dashes flow and a spark runs through it, as a focused link does.
         let groups = constellations
         for (name, ids) in groups {
             let sorted = ids.sorted { stars[$0].title < stars[$1].title }, v = sorted.map { stars[$0].vis }.min() ?? 0
             if sorted.count > 1 {
-                var line = Path(); line.addLines(sorted.map { toScreen(stars[$0].x, stars[$0].y) })
-                ctx.opacity = 0.32 * v
-                ctx.stroke(line, with: .color(Kind.personal.color), style: StrokeStyle(lineWidth: 0.9 * sqrt(k), dash: [3, 4]))
+                let points = sorted.map { toScreen(stars[$0].x, stars[$0].y) }, hot = lead.map(sorted.contains) ?? false
+                var line = Path(); line.addLines(points)
+                ctx.opacity = v * (hot ? 0.8 : focus != nil ? 0.06 : 0.32)
+                ctx.stroke(line, with: .color(Kind.personal.color),
+                           style: StrokeStyle(lineWidth: (hot ? 1.2 : 0.9) * sqrt(k), dash: [3, 4], dashPhase: hot && !reduced ? -t * 12 : 0))
+                if hot, !reduced {
+                    let p = (t * 0.22).truncatingRemainder(dividingBy: 1), q = Sky.along(points, p)
+                    ctx.opacity = v * sin(p * .pi)
+                    ctx.fill(Path(ellipseIn: CGRect(x: q.x - 1.7 * sqrt(k), y: q.y - 1.7 * sqrt(k), width: 3.4 * sqrt(k), height: 3.4 * sqrt(k))), with: .color(.white))
+                    busy = true
+                }
             }
             if k > 0.45 {
                 let top = toScreen(sorted.map { stars[$0].x }.reduce(0, +) / Double(sorted.count), sorted.map { stars[$0].y }.min() ?? 0)

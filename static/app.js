@@ -70,6 +70,10 @@ function tick(){
 }
 
 const home=n=>(n.kind==='personal'&&S.coll?.[n.collection])||S.anchor?.[n.kind]||[0,0]
+// The point a fraction p of the way along the path through these stars.
+function along(ns,p){const seg=ns.slice(1).map((n,i)=>Math.hypot(n.x-ns[i].x,n.y-ns[i].y));let r=p*seg.reduce((a,b)=>a+b,0)
+  for(let i=0;i<seg.length;i++){if(r<=seg[i]){const q=seg[i]?r/seg[i]:0;return [ns[i].x+(ns[i+1].x-ns[i].x)*q,ns[i].y+(ns[i+1].y-ns[i].y)*q]}r-=seg[i]}
+  return [ns.at(-1).x,ns.at(-1).y]}
 const constellations=()=>{const by={};for(const n of S.nodes)if(n.kind==='personal'&&n.collection&&n.vis>.01)(by[n.collection]=by[n.collection]||[]).push(n);return by}
 
 function focusSet(){const f=S.hover||S.selected;if(!f)return S.match;const set=new Set([f]);for(const e of S.edges){if(e.a===f)set.add(e.b);if(e.b===f)set.add(e.a)}return set}
@@ -115,12 +119,18 @@ function draw(t,dt){
     ctx.beginPath();ctx.moveTo(e.a.x,e.a.y);ctx.lineTo(e.b.x,e.b.y);ctx.stroke()
     if(hot&&!reduced){const from=(S.hover||S.selected)===e.a?e.a:e.b,to=from===e.a?e.b:e.a,p=(t*.00045+((e.a.deg*7+e.b.deg*3)%10)/10)%1
       ctx.globalAlpha=v*Math.sin(p*Math.PI);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(from.x+(to.x-from.x)*p,from.y+(to.y-from.y)*p,1.6/Math.sqrt(k),0,7);ctx.fill()}}
-  // collections: a faint line through each one's stars
+  // collections: a faint dashed line through each one's stars. The one holding the star in focus lights up,
+  // its dashes flow and a spark runs through it, as a focused link does; the rest step back.
+  const lead=S.hover||S.selected
   ctx.setLineDash([3/k,4/k])
   for(const ns of Object.values(constellations())){if(ns.length<2)continue;ns.sort((a,b)=>a.title.localeCompare(b.title))
-    ctx.globalAlpha=.32*Math.min(...ns.map(n=>n.vis));ctx.strokeStyle=color('personal');ctx.lineWidth=.9/Math.sqrt(k)
-    ctx.beginPath();ns.forEach((n,i)=>i?ctx.lineTo(n.x,n.y):ctx.moveTo(n.x,n.y));ctx.stroke()}
-  ctx.setLineDash([])
+    const v=Math.min(...ns.map(n=>n.vis)),hot=lead&&ns.includes(lead)
+    ctx.globalAlpha=v*(hot?.8:focus?.06:.32);ctx.strokeStyle=color('personal');ctx.lineWidth=(hot?1.2:.9)/Math.sqrt(k)
+    ctx.lineDashOffset=hot&&!reduced?-t*.012/k:0
+    ctx.beginPath();ns.forEach((n,i)=>i?ctx.lineTo(n.x,n.y):ctx.moveTo(n.x,n.y));ctx.stroke()
+    if(hot&&!reduced){const p=(t*.00022)%1,[x,y]=along(ns,p);ctx.globalAlpha=v*Math.sin(p*Math.PI);ctx.fillStyle='#fff'
+      ctx.beginPath();ctx.arc(x,y,1.7/Math.sqrt(k),0,7);ctx.fill()}}
+  ctx.setLineDash([]);ctx.lineDashOffset=0
   // nodes
   // Glows add up, so stars that sit together light up the sky around them.
   ctx.globalCompositeOperation='lighter'
@@ -227,7 +237,8 @@ function hideTip(){tip.classList.remove('show')}
 
 /* ---------- Constellations (kind filter) ---------- */
 function renderKinds(){
-  const kinds=Object.keys(S.kinds).sort((a,b)=>S.kinds[b]-S.kinds[a]),solo=kinds.filter(k=>!S.hidden.has(k))
+  // Your own notes come first, then the rest by size.
+  const kinds=Object.keys(S.kinds).sort((a,b)=>(b==='personal')-(a==='personal')||S.kinds[b]-S.kinds[a]),solo=kinds.filter(k=>!S.hidden.has(k))
   $('#kinds').innerHTML=`<button class="kind press ${S.hidden.size?'':'solo'}" data-kind="all" style="--c:#e4f6ff"><span class="idx">00</span><span class="dot"></span><span class="name">Everything</span><b>${S.nodes.length}</b></button>`+
     kinds.map((k,i)=>`<button class="kind press ${S.hidden.has(k)?'off':''} ${S.hidden.size&&solo.length===1&&solo[0]===k?'solo':''}" data-kind="${k}" style="--c:${color(k)}" title="${esc(kindName(k))} · click to show only these · ⇧-click to toggle"><span class="idx">${String(i+1).padStart(2,'0')}</span><span class="dot"></span><span class="name">${esc(kindName(k))}</span><b>${S.kinds[k]}</b></button>`).join('')
   $('#meter').innerHTML=kinds.map(k=>`<i style="--c:${color(k)};flex-grow:${S.hidden.has(k)?0:S.kinds[k]};opacity:${S.hidden.has(k)?0:1}"></i>`).join('')
@@ -391,6 +402,7 @@ sheet.addEventListener('click',async e=>{const t=e.target.closest('[data-restore
   // Orphan suggestions toggle; "Link selected" links every picked note at once.
   const p=e.target.closest('[data-pick]');if(p){p.setAttribute('aria-pressed',p.getAttribute('aria-pressed')!=='true');p.closest('.acts').querySelector('.primary').disabled=!p.closest('.acts').querySelector('[aria-pressed=true]');return}
   const c=e.target.closest('[data-coll]');if(c){S.collection=c.dataset.coll||null;$('#library-filter').value='';renderNotes();$('#sheet-body').scrollTop=0;return}
+  if(e.target.closest('[data-today-all]')){S.allToday=!S.allToday;return renderNotes()}
   const so=e.target.closest('[data-sort]');if(so){so.disabled=true;try{const r=await post('/api/sort',{});toast(r.sorted?`Sorted ${r.sorted} note${r.sorted===1?'':'s'}.`:'Nothing else fits a collection yet.');await load()}catch(err){toast(err.message);so.disabled=false}return}
   const h=e.target.closest('[data-act]');if(h)return healthAct(h);const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)})
 
@@ -425,8 +437,10 @@ async function renderNotes(){
     body.innerHTML=named.map(c=>notesGroup(c,by[c],undefined,'',true)).join('')+(rest.length?notesGroup(named.length?'Other matches':`Best matches for “${q}”`,rest,'#00f0ff'):'')||'<div class="empty">No note or collection matches that.</div>';return}
   if(S.collection){body.innerHTML=`<button class="btn ghost press back" data-coll="">‹ All notes</button>`+notesGroup(S.collection,by[S.collection]||[],undefined,'',true);return}
   const today=new Date().toDateString(),fresh=mine.filter(n=>new Date(n.created_at).toDateString()===today),loose=mine.filter(n=>!n.collection)
+  // Today shows its newest row, so a busy day never pushes the collections down; the rest are one click away.
+  const more=fresh.length>4?`<button class="press group-act" data-today-all>${S.allToday?'Show fewer':`Show all ${fresh.length} ›`}</button>`:''
   const colls=Object.entries(by).sort((a,b)=>b[1][0].updated_at.localeCompare(a[1][0].updated_at))
-  body.innerHTML=(fresh.length?notesGroup('Today',fresh,'#fcee0a'):'')+
+  body.innerHTML=(fresh.length?notesGroup('Today',S.allToday?fresh:fresh.slice(0,4),'#fcee0a',more).replace(/<b>\d+<\/b>/,`<b>${fresh.length}</b>`):'')+
     (colls.length?`<div class="group-head" style="--c:${color('personal')}"><i></i>Collections <b>${colls.length}</b></div><div class="cards">${colls.map(collCard).join('')}</div>`:'')+
     (loose.length?notesGroup('Unsorted',loose,'#6f8597','<button class="press group-act" data-sort>Sort these ›</button>'):'')+
     (mine.length?'':'<div class="empty">Nothing here yet. Press ⌥Space or + New note; it finds its own collection.</div>')}
