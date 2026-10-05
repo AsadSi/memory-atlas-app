@@ -30,6 +30,7 @@ targets:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
         UIAppFonts:
           - rajdhani-500.ttf
           - rajdhani-600.ttf

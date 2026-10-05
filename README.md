@@ -82,6 +82,19 @@ holds `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH`, and the `.p8` key is in
 `private_keys/`. The script picks the profile by name and signs with the
 certificate inside it.
 
+**TestFlight** installs and updates the app over the air, with no cable:
+
+```sh
+ios/scripts/testflight.sh
+```
+
+It archives a Release build with a timestamp build number and uploads it, signing
+automatically with the same API key (Apple's cloud-managed distribution
+certificate, so nothing extra in the keychain). `DESTINATION=export` writes the
+`.ipa` to `ios/build/export` instead of uploading. The app record for
+`com.example.MemoryAtlas` has to exist in App Store Connect first; you, as an internal
+tester, then get each build without review. Builds expire after 90 days.
+
 ## First-time setup
 
 `python3 atlas.py import` imports the Obsidian vault into SQLite and creates a
