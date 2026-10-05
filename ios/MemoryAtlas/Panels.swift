@@ -35,6 +35,10 @@ struct NotePanel: View {
                 HStack(spacing: 4) {
                     trailView(note)
                     Spacer(minLength: 8)
+                    let pinned = vault.pinned.contains(id)
+                    icon(pinned ? "star.fill" : "star", pinned ? "Unpin" : "Pin") {
+                        do { try vault.togglePin(id); haptic(.light); toast(pinned ? "Unpinned." : "Pinned.") } catch { toast(error.localizedDescription) }
+                    }
                     icon("scope", "Show on map", action: showOnMap)
                     icon("pencil", "Edit memory", action: edit)
                     Button { delete(note) } label: {
@@ -64,7 +68,7 @@ struct NotePanel: View {
                         if let d = parts.meta["description"] {
                             Text(MarkdownView.inline(d)).font(.read(15)).foregroundStyle(Color(hex: 0xC3D6E2)).lineSpacing(4).padding(.bottom, 10)
                         }
-                        Text("Updated \(ago(note.modified))").font(.mono(11)).foregroundStyle(Neon.muted).padding(.bottom, 18)
+                        Text("Updated \(ago(note.modified))" + (note.by.map { " by \($0 == "you" ? "you" : $0.capitalized)" } ?? "")).font(.mono(11)).foregroundStyle(Neon.muted).padding(.bottom, 18)
                         if vault.opensAsFile(note) {
                             NeonButton(title: vault.attachment(of: note) == nil ? "Open HTML document ↗" : "Open attachment ↗", primary: true) {
                                 do { preview = try vault.preview(note) } catch { toast(error.localizedDescription) }

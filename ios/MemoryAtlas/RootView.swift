@@ -521,6 +521,7 @@ struct LibraryView: View {
                     Text("No memories yet. Tap + to begin.").font(.mono(12)).foregroundStyle(Neon.muted).padding(40).frame(maxWidth: .infinity)
                 } else {
                     let notes = vault.notes.filter { !hidden.contains($0.kind) }
+                    group("Pinned", Neon.cyan, vault.pinnedNotes.filter { !hidden.contains($0.kind) })
                     dueGroup(vault.due().filter { !hidden.contains($0.note.kind) })
                     group("Recently touched", Neon.yellow, Array(notes.prefix(4)))
                     let byKind = Dictionary(grouping: notes, by: \.kind)
@@ -528,8 +529,9 @@ struct LibraryView: View {
                         group(k.plural, k.color, byKind[k]!.sorted { $0.title.lowercased() < $1.title.lowercased() })
                     }
                     let health = vault.health
-                    if !health.unlinked.isEmpty { group("Not linked to anything", Neon.magenta, health.unlinked.filter { !hidden.contains($0.kind) }) }
-                    if !health.sameTitle.isEmpty { group("Same title, same type", Neon.magenta, health.sameTitle.filter { !hidden.contains($0.kind) }) }
+                    // Leave-alone keys go in the vault's shared state file, so the Mac stops listing them too.
+                    group("Not linked to anything", Neon.magenta, health.unlinked.filter { !hidden.contains($0.kind) }, leave: ("Leave alone", { "orphan:\($0.id)" }))
+                    group("Same title, same type", Neon.magenta, health.sameTitle.filter { !hidden.contains($0.kind) }, leave: ("Not the same", { Vault.twinKey($0.id) }))
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 200)
@@ -580,12 +582,19 @@ struct LibraryView: View {
         .padding(.top, 26).padding(.bottom, 8)
     }
 
-    @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note]) -> some View {
+    @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note], leave: (label: String, key: (Note) -> String)? = nil) -> some View {
         if !notes.isEmpty {
             Section {
                 // A note can sit in two groups (recent and its type), so each row is keyed by group too.
                 ForEach(notes.map { (key: title + $0.id, note: $0) }, id: \.key) { row in
                     Button { open(row.note.id) } label: { NoteCard(note: row.note) }.buttonStyle(PressStyle()).padding(.bottom, 2)
+                        .contextMenu {
+                            if let leave {
+                                Button(leave.label, systemImage: "checkmark") {
+                                    do { try vault.dismiss(leave.key(row.note)) } catch { toast(error.localizedDescription) }
+                                }
+                            }
+                        }
                 }
             } header: { header(title, c, notes.count) }
         }

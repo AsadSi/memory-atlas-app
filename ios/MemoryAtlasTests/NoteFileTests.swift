@@ -144,4 +144,29 @@ final class NoteFileTests: XCTestCase {
         XCTAssertEqual(vault.notes.count, 500)
         XCTAssertLessThan(Date().timeIntervalSince(start), 2.5)
     }
+
+    /// Pins and dismissals live in `.atlas/state.json`, the file the Mac reads and writes too.
+    func testSharedStateFile() throws {
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent(".atlas"), withIntermediateDirectories: true)
+        try Data(#"{"dismissed": ["orphan:n-x"], "pinned": ["n-mac"], "future": 1}"#.utf8).write(to: Vault.stateURL(dir))
+        let vault = Vault()
+        vault.open(at: dir)
+        XCTAssertEqual(vault.pinned, ["n-mac"])
+        let a = try vault.save(id: nil, title: "Alone", kind: .memory, body: "x", connect: [])
+        XCTAssertEqual(vault.health.unlinked.map(\.id), [a.id])
+        try vault.togglePin(a.id)
+        try vault.dismiss("orphan:\(a.id)")
+        XCTAssertTrue(vault.health.unlinked.isEmpty)
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: Vault.stateURL(dir))) as! [String: Any]
+        XCTAssertEqual(json["pinned"] as? [String], [a.id, "n-mac"].sorted())
+        XCTAssertEqual(json["dismissed"] as? [String], ["orphan:\(a.id)", "orphan:n-x"].sorted())
+        XCTAssertEqual(json["future"] as? Int, 1)
+        try vault.togglePin("n-mac")
+        vault.open(at: dir)
+        XCTAssertEqual(vault.pinned, [a.id])
+
+        // The marker's "by" says who wrote the file last; the phone writes "you".
+        XCTAssertEqual(vault.byID[a.id]?.by, "you")
+        XCTAssertEqual(NoteFile.parse(try String(contentsOf: a.url, encoding: .utf8), url: a.url, vault: dir, modified: .now).by, "you")
+    }
 }

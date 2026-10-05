@@ -64,6 +64,14 @@ final class FlowTests: XCTestCase {
         app.buttons["LINK 2"].tap()
         sleep(1)
         snap(app, "10-linked")
+
+        // Pin it: it shows up under Pinned in the Library (and in the vault's shared state file).
+        app.buttons["Pin"].tap()
+        XCTAssertTrue(app.buttons["Unpin"].waitForExistence(timeout: 2))
+        app.swipeDown(velocity: .fast)
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'LIBRARY'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["PINNED"].waitForExistence(timeout: 3))
+        snap(app, "11-pinned")
     }
 
     /// The type row: tap to solo, tap again for everything, hold to hide one.

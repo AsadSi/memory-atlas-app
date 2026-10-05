@@ -11,6 +11,9 @@ final class Vault {
     /// Directed links, source id → target ids, from the links block and from `[[wikilinks]]` in the text.
     private(set) var links: [String: Set<String>] = [:]
     private(set) var trash: [Note] = []
+    /// Shared with the Mac through `<vault>/.atlas/state.json`, which is the truth for both.
+    private(set) var pinned: [String] = []
+    private(set) var dismissed: Set<String> = []
     private(set) var loaded = false
     /// Bumped on every change, so views can react to "the vault changed" without diffing notes.
     private(set) var version = 0
@@ -71,7 +74,7 @@ final class Vault {
         }
     }
 
-    private struct Scan: Sendable { var notes: [Note]; var trash: [Note] }
+    private struct Scan: Sendable { var notes: [Note]; var trash: [Note]; var state: [String: [String]] = [:] }
 
     nonisolated private static func scan(_ root: URL) -> Scan {
         let fm = FileManager.default
@@ -93,11 +96,12 @@ final class Vault {
             let note = NoteFile.parse(text, url: url, vault: root, modified: modified)
             if parts.first == ".trash" { trash.append(note) } else { notes.append(note) }
         }
-        return Scan(notes: notes, trash: trash)
+        return Scan(notes: notes, trash: trash, state: readState(root))
     }
 
     private func apply(_ scan: Scan) {
         guard let root else { return }
+        pinned = scan.state["pinned"] ?? []; dismissed = Set(scan.state["dismissed"] ?? [])
         notes = scan.notes.sorted { $0.modified > $1.modified }
         trash = scan.trash.sorted { $0.modified > $1.modified }
         // Two files can claim one id (an iCloud conflict copy); keep the newest.
@@ -199,10 +203,13 @@ final class Vault {
     var health: (unlinked: [Note], sameTitle: [Note]) {
         var linked = Set(links.keys)
         for targets in links.values { linked.formUnion(targets) }
-        let unlinked = notes.filter { !linked.contains($0.id) && $0.attachmentBlock == nil && !Vault.isDate($0.title) }
-        let twins = Dictionary(grouping: notes.filter { $0.kind != .history }) { "\($0.kind.rawValue):\($0.title.lowercased())" }.values.filter { $0.count > 1 }
+        let unlinked = notes.filter { !linked.contains($0.id) && $0.attachmentBlock == nil && !Vault.isDate($0.title) && !dismissed.contains("orphan:\($0.id)") }
+        let twins = Dictionary(grouping: notes.filter { $0.kind != .history && !dismissed.contains(Vault.twinKey($0.id)) }) { "\($0.kind.rawValue):\($0.title.lowercased())" }.values.filter { $0.count > 1 }
         return (unlinked.sorted { $0.title.lowercased() < $1.title.lowercased() }, twins.flatMap { $0 }.sorted { $0.title.lowercased() < $1.title.lowercased() })
     }
+
+    /// The phone's own same-title check, under its own prefix so it never collides with the Mac's keys.
+    nonisolated static func twinKey(_ id: String) -> String { "ios-twin:\(id)" }
 
     /// The file the Mac linked in a note's attachment block (`Attachments/<id>.pdf` beside the folders).
     func attachment(of note: Note) -> URL? {
@@ -291,7 +298,7 @@ final class Vault {
         let url = NoteFile.path(for: note, in: root)
         try write(NoteFile.render(note, links: targets, at: url, vault: root), to: url)
         if let old, old.url != url { try? Vault.coordinatedRemove(old.url) }
-        note.url = url; note.modified = .now
+        note.url = url; note.modified = .now; note.by = "you"
         note.related = targets.map { (NoteFile.relativePath(from: url.deletingLastPathComponent(), to: NoteFile.path(for: $0, in: root).deletingPathExtension()), $0.title) }
         upsert(note)
         return note
@@ -397,6 +404,46 @@ final class Vault {
     private func write(_ text: String, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Vault.coordinatedWrite(Data(text.utf8), to: url)
+    }
+
+    // MARK: Pins and dismissals
+
+    nonisolated static func stateURL(_ root: URL) -> URL { root.appendingPathComponent(".atlas/state.json") }
+
+    nonisolated private static func readState(_ root: URL) -> [String: [String]] {
+        guard let text = coordinatedRead(stateURL(root)), let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return [:] }
+        return json.compactMapValues { $0 as? [String] }
+    }
+
+    var pinnedNotes: [Note] { pinned.compactMap { byID[$0] }.sorted { $0.title.lowercased() < $1.title.lowercased() } }
+
+    func togglePin(_ id: String) throws {
+        try changeState { s in
+            var p = Set(s["pinned"] as? [String] ?? [])
+            if p.remove(id) == nil { p.insert(id) }
+            s["pinned"] = p.sorted()
+        }
+    }
+
+    func dismiss(_ key: String) throws {
+        try changeState { s in s["dismissed"] = Array(Set(s["dismissed"] as? [String] ?? []).union([key])).sorted() }
+    }
+
+    /// Read, change and write the whole file inside one coordinated write: the Mac does the same and the last writer wins.
+    private func changeState(_ change: (inout [String: Any]) -> Void) throws {
+        guard let root else { throw VaultError.noVault }
+        let url = Vault.stateURL(root)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var err: NSError?, inner: Error?, result: [String: Any] = [:]
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &err) { u in
+            var s = (try? Data(contentsOf: u)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            s["pinned"] = s["pinned"] ?? pinned; s["dismissed"] = s["dismissed"] ?? dismissed.sorted()
+            change(&s)
+            do { try JSONSerialization.data(withJSONObject: s, options: [.sortedKeys, .prettyPrinted]).write(to: u, options: .atomic); result = s } catch { inner = error }
+        }
+        if let e = err ?? inner { throw e }
+        pinned = result["pinned"] as? [String] ?? []; dismissed = Set(result["dismissed"] as? [String] ?? [])
+        version += 1
     }
 
     // MARK: iCloud
