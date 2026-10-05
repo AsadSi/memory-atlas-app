@@ -1,0 +1,64 @@
+name: MemoryAtlas
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  MemoryAtlas:
+    type: application
+    platform: iOS
+    sources: [MemoryAtlas]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.MemoryAtlas
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+    info:
+      path: MemoryAtlas/Info.plist
+      properties:
+        CFBundleDisplayName: Memory Atlas
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+        UIAppFonts:
+          - rajdhani-500.ttf
+          - rajdhani-600.ttf
+          - rajdhani-700.ttf
+          - sharetechmono-400.ttf
+          - switzer-400.ttf
+          - switzer-500.ttf
+          - switzer-600.ttf
+  MemoryAtlasTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [MemoryAtlasTests]
+    dependencies:
+      - target: MemoryAtlas
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  MemoryAtlasUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [MemoryAtlasUITests]
+    dependencies:
+      - target: MemoryAtlas
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: MemoryAtlas
+schemes:
+  MemoryAtlas:
+    build:
+      targets:
+        MemoryAtlas: all
+    test:
+      targets: [MemoryAtlasTests, MemoryAtlasUITests]

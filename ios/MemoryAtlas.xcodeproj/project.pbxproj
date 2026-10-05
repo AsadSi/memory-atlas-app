@@ -1,0 +1,566 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0BA3DCB971C70F5689A16904 /* switzer-500.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 93242D6FDD66703FF88B0374 /* switzer-500.ttf */; };
+		1B5EA8BE8B2AD924A8E3B1E9 /* NoteFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 117188B2174E429F61E2C422 /* NoteFileTests.swift */; };
+		34AFEC3035A7B58F92EDE231 /* Sky.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B15BFE13DF4F50E8B6FB0B /* Sky.swift */; };
+		3BB0D789A596AD553EE2B39A /* rajdhani-700.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AC7FB6DAA52B6AF95B5E6266 /* rajdhani-700.ttf */; };
+		42D9541C7910ED0CDD76D716 /* switzer-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9C1483CCB2709676CF843329 /* switzer-400.ttf */; };
+		43455CCDC1A6804F99AA3607 /* MemoryAtlasApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 533C27D3AC50E7A408A11576 /* MemoryAtlasApp.swift */; };
+		55AD3D6631ED5D639F417297 /* sharetechmono-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4803A8D40448CFAC725A5C47 /* sharetechmono-400.ttf */; };
+		5C00F034DE23358FBBDFC0B2 /* Panels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C937CCF680CC1CF2C1152B /* Panels.swift */; };
+		79A787DF9C51C6F9F9967087 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBCD13CE592DDAF85FD7CEB5 /* RootView.swift */; };
+		B79A67B30D91B32F0C73762C /* FlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AAFD4EA6E3293A1212F4E7D /* FlowTests.swift */; };
+		BAB7994E5A62800249CF36EA /* switzer-600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3021C1CF13AA3B6BB3A6C56A /* switzer-600.ttf */; };
+		C75C97B7627A8E2C1495C41B /* Vault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 340E9C37F1D97BE6EB19C63D /* Vault.swift */; };
+		CAC36E2ED0CD9B92A2C229BC /* rajdhani-600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CA28F0E11C4F261907532A23 /* rajdhani-600.ttf */; };
+		CD1EC4F2FDC6639524298958 /* Markdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5210CE98015678C980B1A25E /* Markdown.swift */; };
+		D52FFFA1230FD1AF1DB081F9 /* NoteFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = F703DED7B925A4CAF866C9AF /* NoteFile.swift */; };
+		E9A5BCFB271BA1F8D72CF5D1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4D0208F1F6C63DE913C8D58 /* Theme.swift */; };
+		ED685E5FA08D753303957D13 /* rajdhani-500.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CF14CE3052529938CED2AC7F /* rajdhani-500.ttf */; };
+		F22436F8BFE2E28AC9E46D3D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FF8C17F2ED5BDDD4CC6131C6 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		2688F36B11A9B85949F91EB9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6B3166C889B4639C48D89A51 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D15291C8873067B23B369EDB;
+			remoteInfo = MemoryAtlas;
+		};
+		C9B8200B66A6BD1F22C58FEE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6B3166C889B4639C48D89A51 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D15291C8873067B23B369EDB;
+			remoteInfo = MemoryAtlas;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		117188B2174E429F61E2C422 /* NoteFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteFileTests.swift; sourceTree = "<group>"; };
+		12B1DFEEA5AAC339368154B4 /* MemoryAtlasUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MemoryAtlasUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3021C1CF13AA3B6BB3A6C56A /* switzer-600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "switzer-600.ttf"; sourceTree = "<group>"; };
+		340E9C37F1D97BE6EB19C63D /* Vault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vault.swift; sourceTree = "<group>"; };
+		4803A8D40448CFAC725A5C47 /* sharetechmono-400.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "sharetechmono-400.ttf"; sourceTree = "<group>"; };
+		5210CE98015678C980B1A25E /* Markdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markdown.swift; sourceTree = "<group>"; };
+		533C27D3AC50E7A408A11576 /* MemoryAtlasApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryAtlasApp.swift; sourceTree = "<group>"; };
+		7AAFD4EA6E3293A1212F4E7D /* FlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowTests.swift; sourceTree = "<group>"; };
+		93242D6FDD66703FF88B0374 /* switzer-500.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "switzer-500.ttf"; sourceTree = "<group>"; };
+		9C1483CCB2709676CF843329 /* switzer-400.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "switzer-400.ttf"; sourceTree = "<group>"; };
+		9D70D7C9E45288317360E5DD /* MemoryAtlas.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MemoryAtlas.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AC7FB6DAA52B6AF95B5E6266 /* rajdhani-700.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "rajdhani-700.ttf"; sourceTree = "<group>"; };
+		B4D0208F1F6C63DE913C8D58 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		B8172F613BE047E669DC729E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		C5FA098405D38752152DDC66 /* MemoryAtlasTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MemoryAtlasTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CA28F0E11C4F261907532A23 /* rajdhani-600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "rajdhani-600.ttf"; sourceTree = "<group>"; };
+		CF14CE3052529938CED2AC7F /* rajdhani-500.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "rajdhani-500.ttf"; sourceTree = "<group>"; };
+		D3B15BFE13DF4F50E8B6FB0B /* Sky.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sky.swift; sourceTree = "<group>"; };
+		DBCD13CE592DDAF85FD7CEB5 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		E2C937CCF680CC1CF2C1152B /* Panels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels.swift; sourceTree = "<group>"; };
+		F703DED7B925A4CAF866C9AF /* NoteFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteFile.swift; sourceTree = "<group>"; };
+		FF8C17F2ED5BDDD4CC6131C6 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		03CCD8D37F5B46D2652774AA /* MemoryAtlas */ = {
+			isa = PBXGroup;
+			children = (
+				FF8C17F2ED5BDDD4CC6131C6 /* Assets.xcassets */,
+				B8172F613BE047E669DC729E /* Info.plist */,
+				5210CE98015678C980B1A25E /* Markdown.swift */,
+				533C27D3AC50E7A408A11576 /* MemoryAtlasApp.swift */,
+				F703DED7B925A4CAF866C9AF /* NoteFile.swift */,
+				E2C937CCF680CC1CF2C1152B /* Panels.swift */,
+				DBCD13CE592DDAF85FD7CEB5 /* RootView.swift */,
+				D3B15BFE13DF4F50E8B6FB0B /* Sky.swift */,
+				B4D0208F1F6C63DE913C8D58 /* Theme.swift */,
+				340E9C37F1D97BE6EB19C63D /* Vault.swift */,
+				AEC908DF94AF50E0B43E0A31 /* Fonts */,
+			);
+			path = MemoryAtlas;
+			sourceTree = "<group>";
+		};
+		1BC1EB67B87AE5C7A6C65FC1 /* MemoryAtlasUITests */ = {
+			isa = PBXGroup;
+			children = (
+				7AAFD4EA6E3293A1212F4E7D /* FlowTests.swift */,
+			);
+			path = MemoryAtlasUITests;
+			sourceTree = "<group>";
+		};
+		34109CD26A863C2988E4CE6A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				9D70D7C9E45288317360E5DD /* MemoryAtlas.app */,
+				C5FA098405D38752152DDC66 /* MemoryAtlasTests.xctest */,
+				12B1DFEEA5AAC339368154B4 /* MemoryAtlasUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AEC908DF94AF50E0B43E0A31 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				CF14CE3052529938CED2AC7F /* rajdhani-500.ttf */,
+				CA28F0E11C4F261907532A23 /* rajdhani-600.ttf */,
+				AC7FB6DAA52B6AF95B5E6266 /* rajdhani-700.ttf */,
+				4803A8D40448CFAC725A5C47 /* sharetechmono-400.ttf */,
+				9C1483CCB2709676CF843329 /* switzer-400.ttf */,
+				93242D6FDD66703FF88B0374 /* switzer-500.ttf */,
+				3021C1CF13AA3B6BB3A6C56A /* switzer-600.ttf */,
+			);
+			path = Fonts;
+			sourceTree = "<group>";
+		};
+		D1FEFF1E68DF92CAC2CC1020 = {
+			isa = PBXGroup;
+			children = (
+				03CCD8D37F5B46D2652774AA /* MemoryAtlas */,
+				F1B30D8C98640F506397980F /* MemoryAtlasTests */,
+				1BC1EB67B87AE5C7A6C65FC1 /* MemoryAtlasUITests */,
+				34109CD26A863C2988E4CE6A /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F1B30D8C98640F506397980F /* MemoryAtlasTests */ = {
+			isa = PBXGroup;
+			children = (
+				117188B2174E429F61E2C422 /* NoteFileTests.swift */,
+			);
+			path = MemoryAtlasTests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		2CDE562C7A95E76E91C3CA66 /* MemoryAtlasTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 774A97EB7F2024EA8B9BE5AF /* Build configuration list for PBXNativeTarget "MemoryAtlasTests" */;
+			buildPhases = (
+				AC13957ECDFB213FB5E14871 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				00F6FE69348DA2431A49DC81 /* PBXTargetDependency */,
+			);
+			name = MemoryAtlasTests;
+			packageProductDependencies = (
+			);
+			productName = MemoryAtlasTests;
+			productReference = C5FA098405D38752152DDC66 /* MemoryAtlasTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		3A132BB3F9FAE4CACAC450F0 /* MemoryAtlasUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9CDB2790590ABCE0425E4B17 /* Build configuration list for PBXNativeTarget "MemoryAtlasUITests" */;
+			buildPhases = (
+				0D3EF07082DEAA3E95FCAD09 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7E99DA1A0CA3BD201E2E13AA /* PBXTargetDependency */,
+			);
+			name = MemoryAtlasUITests;
+			packageProductDependencies = (
+			);
+			productName = MemoryAtlasUITests;
+			productReference = 12B1DFEEA5AAC339368154B4 /* MemoryAtlasUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		D15291C8873067B23B369EDB /* MemoryAtlas */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E44BF61038803F763C49D604 /* Build configuration list for PBXNativeTarget "MemoryAtlas" */;
+			buildPhases = (
+				BE05C0242D47D2D99897ADAF /* Sources */,
+				6A3CA6776A5250CDDA7AB9E4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MemoryAtlas;
+			packageProductDependencies = (
+			);
+			productName = MemoryAtlas;
+			productReference = 9D70D7C9E45288317360E5DD /* MemoryAtlas.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		6B3166C889B4639C48D89A51 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					3A132BB3F9FAE4CACAC450F0 = {
+						TestTargetID = D15291C8873067B23B369EDB;
+					};
+				};
+			};
+			buildConfigurationList = 601999497F98BD7E4242F610 /* Build configuration list for PBXProject "MemoryAtlas" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = D1FEFF1E68DF92CAC2CC1020;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 34109CD26A863C2988E4CE6A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D15291C8873067B23B369EDB /* MemoryAtlas */,
+				2CDE562C7A95E76E91C3CA66 /* MemoryAtlasTests */,
+				3A132BB3F9FAE4CACAC450F0 /* MemoryAtlasUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		6A3CA6776A5250CDDA7AB9E4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F22436F8BFE2E28AC9E46D3D /* Assets.xcassets in Resources */,
+				ED685E5FA08D753303957D13 /* rajdhani-500.ttf in Resources */,
+				CAC36E2ED0CD9B92A2C229BC /* rajdhani-600.ttf in Resources */,
+				3BB0D789A596AD553EE2B39A /* rajdhani-700.ttf in Resources */,
+				55AD3D6631ED5D639F417297 /* sharetechmono-400.ttf in Resources */,
+				42D9541C7910ED0CDD76D716 /* switzer-400.ttf in Resources */,
+				0BA3DCB971C70F5689A16904 /* switzer-500.ttf in Resources */,
+				BAB7994E5A62800249CF36EA /* switzer-600.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0D3EF07082DEAA3E95FCAD09 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B79A67B30D91B32F0C73762C /* FlowTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AC13957ECDFB213FB5E14871 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1B5EA8BE8B2AD924A8E3B1E9 /* NoteFileTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BE05C0242D47D2D99897ADAF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CD1EC4F2FDC6639524298958 /* Markdown.swift in Sources */,
+				43455CCDC1A6804F99AA3607 /* MemoryAtlasApp.swift in Sources */,
+				D52FFFA1230FD1AF1DB081F9 /* NoteFile.swift in Sources */,
+				5C00F034DE23358FBBDFC0B2 /* Panels.swift in Sources */,
+				79A787DF9C51C6F9F9967087 /* RootView.swift in Sources */,
+				34AFEC3035A7B58F92EDE231 /* Sky.swift in Sources */,
+				E9A5BCFB271BA1F8D72CF5D1 /* Theme.swift in Sources */,
+				C75C97B7627A8E2C1495C41B /* Vault.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		00F6FE69348DA2431A49DC81 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D15291C8873067B23B369EDB /* MemoryAtlas */;
+			targetProxy = 2688F36B11A9B85949F91EB9 /* PBXContainerItemProxy */;
+		};
+		7E99DA1A0CA3BD201E2E13AA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D15291C8873067B23B369EDB /* MemoryAtlas */;
+			targetProxy = C9B8200B66A6BD1F22C58FEE /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		104375EFF6D6DFDA7C428DB0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.MemoryAtlasTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MemoryAtlas.app/MemoryAtlas";
+			};
+			name = Release;
+		};
+		24A2A412E85D7ECE576F2BE5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.MemoryAtlasUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MemoryAtlas;
+			};
+			name = Release;
+		};
+		3601C91E9AB43F44EE00AD32 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = MemoryAtlas/Info.plist;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.MemoryAtlas;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		3F58FDC9CCFFECFDA3A77702 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.MemoryAtlasTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MemoryAtlas.app/MemoryAtlas";
+			};
+			name = Debug;
+		};
+		4A41DE363A5B9B84D97956C3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = MemoryAtlas/Info.plist;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.MemoryAtlas;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		565B489476A552AC43EDF065 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		69582A23C509A0EDE911FADC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.MemoryAtlasUITests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MemoryAtlas;
+			};
+			name = Debug;
+		};
+		90B694E7C216E440D4DD8832 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		601999497F98BD7E4242F610 /* Build configuration list for PBXProject "MemoryAtlas" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				565B489476A552AC43EDF065 /* Debug */,
+				90B694E7C216E440D4DD8832 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		774A97EB7F2024EA8B9BE5AF /* Build configuration list for PBXNativeTarget "MemoryAtlasTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3F58FDC9CCFFECFDA3A77702 /* Debug */,
+				104375EFF6D6DFDA7C428DB0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9CDB2790590ABCE0425E4B17 /* Build configuration list for PBXNativeTarget "MemoryAtlasUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				69582A23C509A0EDE911FADC /* Debug */,
+				24A2A412E85D7ECE576F2BE5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E44BF61038803F763C49D604 /* Build configuration list for PBXNativeTarget "MemoryAtlas" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4A41DE363A5B9B84D97956C3 /* Debug */,
+				3601C91E9AB43F44EE00AD32 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 6B3166C889B4639C48D89A51 /* Project object */;
+}
