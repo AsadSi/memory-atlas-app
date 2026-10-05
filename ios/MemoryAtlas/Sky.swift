@@ -34,11 +34,14 @@ final class Sky {
     @ObservationIgnored var selected: Int?
     @ObservationIgnored var spot: Int?
     @ObservationIgnored var match: Set<Int>?
+    /// Types switched off in the filter: their stars fade out, can't be tapped, and fitting ignores them.
+    @ObservationIgnored var hidden: Set<Kind> = []
     @ObservationIgnored private var anchors: [Kind: CGPoint] = [:]
     @ObservationIgnored private var last = 0.0
     @ObservationIgnored private let background: [(x: Double, y: Double, z: Double, s: Double, p: Double)] =
         (0..<140).map { _ in (.random(in: -1...1), .random(in: -1...1), pow(.random(in: 0...1), 2), .random(in: 0.2...1.3), .random(in: 0...6.28)) }
-    @ObservationIgnored let reduced = UIAccessibility.isReduceMotionEnabled
+    /// Read live, so switching Reduce Motion on takes effect without relaunching.
+    var reduced: Bool { UIAccessibility.isReduceMotionEnabled }
 
     // MARK: Graph
 
@@ -126,7 +129,7 @@ final class Sky {
     }
 
     func fitTarget(_ subset: [Int]? = nil) -> Cam? {
-        let ids = subset ?? Array(stars.indices)
+        let ids = subset ?? stars.indices.filter { !hidden.contains(stars[$0].kind) }
         guard !ids.isEmpty else { return nil }
         let xs = ids.map { stars[$0].x }, ys = ids.map { stars[$0].y }
         let x0 = xs.min()!, x1 = xs.max()!, y0 = ys.min()!, y1 = ys.max()!, A = area
@@ -220,7 +223,7 @@ final class Sky {
         let focus = focusSet(), k = cam.k
         let lead = selected ?? spot
         for i in stars.indices {
-            stars[i].vis = approach(stars[i].vis, 1, dt, 120, &busy)
+            stars[i].vis = approach(stars[i].vis, hidden.contains(stars[i].kind) ? 0 : 1, dt, 120, &busy)
             stars[i].f = approach(stars[i].f, focus == nil || focus!.contains(i) ? 1 : 0.14, dt, 90, &busy)
             stars[i].grow = approach(stars[i].grow, i == selected || i == spot ? 1.45 : 1, dt, 70, &busy)
         }
@@ -336,6 +339,8 @@ final class Sky {
             let s = stars[i], must = focus?.contains(i) ?? false, big = must || s.deg >= 4
             let want = s.vis > 0.5 && (focus != nil ? must : shown < budget && k * (1 + 0.3 * sqrt(Double(s.deg))) >= 0.42)
             var ok = false
+            // Resolving text is the costly part of a frame, so skip stars whose label is neither wanted nor fading out.
+            guard want || s.la > 0.02 else { continue }
             let p = toScreen(s.x, s.y), y = p.y + s.r * s.grow * k + 5
             let title = s.title.count > 26 ? String(s.title.prefix(24)) + "…" : s.title
             let color: Color = i == lead ? .white : focus != nil ? s.kind.color : Neon.label
