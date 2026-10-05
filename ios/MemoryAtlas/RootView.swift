@@ -45,7 +45,7 @@ struct RootView: View {
                 VStack(spacing: 0) { topBar; if let kept, !searching, tab == .atlas { keptChip(kept) } }
                 // Pages scroll under the tab bar, so fade them out before it.
                 if tab != .atlas {
-                    VStack { Spacer(); LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3)], startPoint: .top, endPoint: .bottom).frame(height: 230) }
+                    VStack { Spacer(); LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3)], startPoint: .top, endPoint: .bottom).frame(height: 300) }
                         .ignoresSafeArea().allowsHitTesting(false)
                 }
                 // Tapping anywhere outside an open search or capture closes it.
@@ -488,6 +488,7 @@ struct LibraryView: View {
     @State private var filter = ""
     @State private var picking = false
     @State private var pickError: String?
+    @State private var allDue = false
 
     var body: some View {
         ScrollView {
@@ -531,7 +532,7 @@ struct LibraryView: View {
                     if !health.sameTitle.isEmpty { group("Same title, same type", Neon.magenta, health.sameTitle.filter { !hidden.contains($0.kind) }) }
                 }
             }
-            .padding(.horizontal, 20).padding(.bottom, 140)
+            .padding(.horizontal, 20).padding(.bottom, 200)
         }
         .scrollDismissesKeyboard(.immediately)
         .refreshable { vault.reload() }
@@ -582,7 +583,10 @@ struct LibraryView: View {
     @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note]) -> some View {
         if !notes.isEmpty {
             Section {
-                ForEach(notes) { n in Button { open(n.id) } label: { NoteCard(note: n) }.buttonStyle(PressStyle()).padding(.bottom, 2) }
+                // A note can sit in two groups (recent and its type), so each row is keyed by group too.
+                ForEach(notes.map { (key: title + $0.id, note: $0) }, id: \.key) { row in
+                    Button { open(row.note.id) } label: { NoteCard(note: row.note) }.buttonStyle(PressStyle()).padding(.bottom, 2)
+                }
             } header: { header(title, c, notes.count) }
         }
     }
@@ -591,7 +595,8 @@ struct LibraryView: View {
     @ViewBuilder private func dueGroup(_ tasks: [Vault.DueTask]) -> some View {
         if !tasks.isEmpty {
             Section {
-                ForEach(tasks) { t in
+                // The first 8, as on the Mac, so a long list doesn't bury the Library.
+                ForEach(allDue ? tasks : Array(tasks.prefix(8))) { t in
                     HStack(alignment: .top, spacing: 4) {
                         Button {
                             do { _ = try vault.toggleTask(t.note, line: t.line); haptic(.success) } catch { toast(error.localizedDescription) }
@@ -609,6 +614,13 @@ struct LibraryView: View {
                         }
                         .buttonStyle(PressStyle())
                     }
+                }
+                if tasks.count > 8 {
+                    Button { allDue.toggle() } label: {
+                        Text(allDue ? "SHOW FEWER" : "SHOW ALL \(tasks.count)").font(.mono(11)).tracking(1).foregroundStyle(Neon.cyan)
+                            .frame(minHeight: 44).padding(.leading, 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
                 }
             } header: { header("Due", Neon.magenta, tasks.count) }
         }

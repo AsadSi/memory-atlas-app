@@ -26,6 +26,7 @@ struct NotePanel: View {
     var toast: (String) -> Void
     @State private var armed = false
     @State private var preview: URL?
+    @State private var linking = false
 
     var body: some View {
         if let note = vault.byID[id] {
@@ -70,8 +71,15 @@ struct NotePanel: View {
                             }
                             .padding(.bottom, 20)
                         }
+                        HStack {
+                            Eyebrow(text: links.isEmpty ? "Not linked to anything" : "Linked", color: links.isEmpty ? Neon.magenta : Neon.muted)
+                            Spacer()
+                            Button { linking = true } label: {
+                                Text("+ LINK TO…").font(.display(12, .bold)).tracking(1.4).foregroundStyle(Neon.cyan).frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressStyle())
+                        }
                         if !links.isEmpty {
-                            Eyebrow(text: "Linked")
                             FlowLayout(spacing: 14, lineSpacing: 2) {
                                 ForEach(links) { l in
                                     Button { open(l.id) } label: {
@@ -81,7 +89,9 @@ struct NotePanel: View {
                                     .buttonStyle(PressStyle())
                                 }
                             }
-                            .padding(.top, 6).padding(.bottom, 20)
+                            .padding(.bottom, 20)
+                        } else {
+                            Spacer().frame(height: 12)
                         }
                         Rectangle().fill(LinearGradient(colors: [c, .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.7, y: 0.5))).frame(height: 1).opacity(0.5).padding(.bottom, 20)
                         MarkdownView(text: parts.text, lineOffset: parts.lineOffset) { line in
@@ -99,6 +109,11 @@ struct NotePanel: View {
             }
             .onChange(of: id) { armed = false }
             .quickLookPreview($preview)
+            .sheet(isPresented: $linking) {
+                LinkPicker(note: note, toast: toast)
+                    .presentationDetents([.large])
+                    .presentationBackground(Color(red: 3 / 255, green: 3 / 255, blue: 7 / 255))
+            }
         } else {
             VStack { Spacer(); Text("That memory no longer exists.").font(.mono(12)).foregroundStyle(Neon.muted); Spacer() }
         }
@@ -166,6 +181,7 @@ struct EditorPanel: View {
                 NeonButton(title: "Save", primary: true, action: save)
             }
             .padding(.horizontal, 22).padding(.top, 16).padding(.bottom, 8)
+            .contentShape(Rectangle()).onTapGesture { focus = nil }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -194,12 +210,16 @@ struct EditorPanel: View {
                         }
                         .id(Field.connect)
                     }
-                    .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 40)
+                    .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 160)
                     // Tapping between the fields puts the keyboard away.
                     .contentShape(Rectangle()).onTapGesture { focus = nil }
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: focus) { if let f = focus, f != .title { withAnimation(Neon.easeOut) { proxy.scrollTo(f, anchor: .top) } } }
+                // Scroll once the keyboard has risen, or the field ends up under it on a small phone.
+                .onChange(of: focus) {
+                    guard let f = focus, f != .title else { return }
+                    Task { try? await Task.sleep(for: .milliseconds(350)); withAnimation(Neon.easeOut) { proxy.scrollTo(f, anchor: f == .connect ? .center : .top) } }
+                }
             }
         }
         .keyboardDone()
@@ -237,6 +257,68 @@ struct EditorPanel: View {
     private func save() {
         let titles = connect.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         do { done(try vault.save(id: id, title: title, kind: kind, body: bodyText, connect: titles)) }
+        catch { toast(error.localizedDescription) }
+    }
+}
+
+/// Link one note to several at once: suggestions by shared title words, or search; tick as many as fit.
+struct LinkPicker: View {
+    @Environment(Vault.self) private var vault
+    @Environment(\.dismiss) private var dismiss
+    let note: Note
+    var toast: (String) -> Void
+    @State private var query = ""
+    @State private var picked: [Note] = []
+
+    var body: some View {
+        let shown = query.isEmpty ? vault.suggestions(for: note) : vault.search(query).filter { $0.id != note.id }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Eyebrow(text: "Link to")
+                    Text(note.title.uppercased()).font(.display(20, .bold)).foregroundStyle(Neon.text).lineLimit(1)
+                }
+                Spacer()
+                Button("CLOSE") { dismiss() }.font(.display(13, .bold)).tracking(1.6).foregroundStyle(Neon.muted).frame(minHeight: 44).buttonStyle(PressStyle())
+                NeonButton(title: picked.isEmpty ? "Link" : "Link \(picked.count)", primary: true, action: save).disabled(picked.isEmpty).opacity(picked.isEmpty ? 0.4 : 1)
+            }
+            .padding(.horizontal, 20).padding(.top, 18)
+            HStack(spacing: 8) {
+                Text(">").font(.mono(15)).foregroundStyle(Neon.cyan)
+                TextField("", text: $query, prompt: Text("search for more").foregroundStyle(Neon.faint))
+                    .font(.mono(15)).foregroundStyle(Neon.text).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
+            }
+            .padding(.vertical, 10).overlay(alignment: .bottom) { Rectangle().fill(Neon.hairStrong).frame(height: 1) }
+            .padding(.horizontal, 20).padding(.top, 10)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    Eyebrow(text: query.isEmpty ? "Suggested · shares words with the title" : "Matches").padding(.top, 16).padding(.bottom, 6)
+                    if shown.isEmpty { Text(query.isEmpty ? "No suggestions. Search for a memory to link." : "No memory matches that.").font(.mono(12)).foregroundStyle(Neon.muted).padding(.vertical, 24) }
+                    ForEach(shown) { n in
+                        let on = picked.contains { $0.id == n.id }
+                        Button { if on { picked.removeAll { $0.id == n.id } } else { picked.append(n) }; haptic(.selection) } label: {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    Rectangle().stroke(on ? Neon.cyan : Neon.hairStrong, lineWidth: 1).frame(width: 16, height: 16)
+                                    if on { Sparkle().fill(Neon.cyan).frame(width: 9, height: 9) }
+                                }
+                                NoteCard(note: n)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 40)
+            }
+            .scrollDismissesKeyboard(.immediately)
+        }
+        .keyboardDone()
+    }
+
+    private func save() {
+        do { try vault.link(note, to: picked); haptic(.success); toast("Linked to \(picked.count) \(picked.count == 1 ? "memory" : "memories")."); dismiss() }
         catch { toast(error.localizedDescription) }
     }
 }

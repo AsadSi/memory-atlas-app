@@ -50,6 +50,20 @@ final class FlowTests: XCTestCase {
         snap(app, "7-editor")
         app.buttons["CANCEL"].tap()
         sleep(1)
+
+        // Link to several at once.
+        app.buttons["+ LINK TO…"].tap()
+        sleep(1)
+        snap(app, "8-link-picker")
+        app.textFields.firstMatch.tap()
+        app.typeText("rules")
+        let rows = app.scrollViews.buttons.matching(NSPredicate(format: "label CONTAINS '·'"))
+        rows.element(boundBy: 0).tap()
+        rows.element(boundBy: 1).tap()
+        snap(app, "9-link-two-picked")
+        app.buttons["LINK 2"].tap()
+        sleep(1)
+        snap(app, "10-linked")
     }
 
     /// The type row: tap to solo, tap again for everything, hold to hide one.
@@ -137,8 +151,11 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(keyboardGone(app))
         snap(app, "kb-6-editor-no-keyboard")
         app.textFields["Memory titles, separated by commas"].tap()
+        sleep(1)
+        // The field clears the keyboard and its Done key.
+        XCTAssertLessThan(app.textFields["Memory titles, separated by commas"].frame.maxY, app.keyboards.element.frame.minY - 40)
         snap(app, "kb-7-editor-connect")
-        app.staticTexts["WHAT SHOULD BE REMEMBERED?"].tap()  // tap between fields
+        app.staticTexts["NEW MEMORY"].tap()  // tap outside the fields
         XCTAssertTrue(keyboardGone(app))
         // Cancelling with typed text warns first instead of dropping it; a second tap discards.
         app.buttons["CANCEL"].tap()

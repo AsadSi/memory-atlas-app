@@ -264,6 +264,30 @@ final class Vault {
         var note = old ?? Note(id: NoteFile.newID(), title: title, kind: kind, body: "", related: [], attachmentBlock: nil, url: root, modified: .now)
         note.title = title; note.kind = kind; note.body = body
         let targets = connect.compactMap { t in notes.first { $0.title.caseInsensitiveCompare(t) == .orderedSame && $0.id != note.id } }
+        return try store(note, replacing: old, links: targets)
+    }
+
+    /// Add notes to a note's links block, keeping its text and the links it has. Picks notes, not titles, so twins can't mix up.
+    @discardableResult
+    func link(_ note: Note, to others: [Note]) throws -> Note {
+        var targets = connected(note)
+        for o in others where o.id != note.id && !targets.contains(where: { $0.id == o.id }) { targets.append(o) }
+        return try store(note, replacing: note, links: targets)
+    }
+
+    /// Notes worth suggesting as links: ones sharing the most words of this note's title, as the phone has no embeddings.
+    func suggestions(for note: Note) -> [Note] {
+        let skip = Set(neighbours(of: note.id).map(\.id) + [note.id])
+        var score: [String: Int] = [:]
+        for word in note.title.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }) where word.count > 3 {
+            for (rank, n) in search(String(word)).enumerated() where !skip.contains(n.id) { score[n.id, default: 0] += 30 - rank }
+        }
+        return score.sorted { $0.value > $1.value }.prefix(8).compactMap { byID[$0.key] }
+    }
+
+    private func store(_ note: Note, replacing old: Note?, links targets: [Note]) throws -> Note {
+        guard let root else { throw VaultError.noVault }
+        var note = note
         let url = NoteFile.path(for: note, in: root)
         try write(NoteFile.render(note, links: targets, at: url, vault: root), to: url)
         if let old, old.url != url { try? Vault.coordinatedRemove(old.url) }

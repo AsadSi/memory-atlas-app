@@ -84,6 +84,9 @@ final class NoteFileTests: XCTestCase {
         let d = try vault.capture("call the bank")
         XCTAssertEqual(d.title, Vault.stamp("yyyy-MM-dd"))
         XCTAssertTrue(d.body.contains("call the bank"))
+        let more = try vault.link(vault.byID[w.id]!, to: [d, d])
+        XCTAssertEqual(vault.connected(more).map(\.id), [d.id])
+        XCTAssertTrue(vault.byID[w.id]!.body.contains("- [ ] Frieren"))
         let ticked = try vault.toggleTask(vault.byID[w.id]!, line: 2)
         XCTAssertTrue(ticked.body.contains("- [x] Frieren"))
     }
