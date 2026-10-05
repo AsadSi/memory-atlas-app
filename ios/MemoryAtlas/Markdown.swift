@@ -23,28 +23,21 @@ struct MarkdownView: View {
     @ViewBuilder private func view(_ b: Block) -> some View {
         switch b {
         case .heading(let level, let s):
-            HStack(spacing: 0) {
-                if level == 2 { Text("// ").foregroundStyle(Neon.faint) }
-                Text(MarkdownView.inline(s))
-            }
-            .font(.display(level == 1 ? 20 : level == 2 ? 17 : 15, .bold)).textCase(.uppercase).tracking(0.6)
-            .foregroundStyle(level == 2 ? Neon.cyan : Neon.text)
-            .padding(.top, 10)
+            Text(MarkdownView.inline(s))
+                .font(.read(level == 1 ? 21 : level == 2 ? 18 : 16, .semibold)).foregroundStyle(Ink.text)
+                .padding(.top, 14)
         case .paragraph(let s):
-            Text(MarkdownView.inline(s)).font(.read(14.5)).foregroundStyle(Neon.prose).lineSpacing(5)
+            Text(MarkdownView.inline(s)).font(.read(14.5)).foregroundStyle(Ink.prose).lineSpacing(5)
         case .code(let s):
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(s).font(.mono(12.5)).foregroundStyle(Color(hex: 0xBFEFFF)).padding(12)
+                Text(s).font(.system(size: 12.5, design: .monospaced)).foregroundStyle(Ink.prose).padding(12)
             }
-            .background(Neon.cyan.opacity(0.04))
-            .overlay(alignment: .leading) { Rectangle().fill(Neon.cyan).frame(width: 2) }
+            .background(Ink.plate, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         case .quote(let s):
-            Text(MarkdownView.inline(s)).font(.read(14.5)).foregroundStyle(Color(hex: 0xE3D5DD))
-                .padding(.vertical, 4).padding(.leading, 14).frame(maxWidth: .infinity, alignment: .leading)
-                .background(LinearGradient(colors: [Neon.magenta.opacity(0.07), .clear], startPoint: .leading, endPoint: .trailing))
-                .overlay(alignment: .leading) { Rectangle().fill(Neon.magenta).frame(width: 2) }
+            Text(MarkdownView.inline(s)).font(.read(14.5)).italic().foregroundStyle(Ink.muted)
+                .padding(.leading, 14).frame(maxWidth: .infinity, alignment: .leading)
         case .rule:
-            Rectangle().fill(LinearGradient(colors: [Neon.hairStrong, .clear], startPoint: .leading, endPoint: .trailing)).frame(height: 1).padding(.vertical, 10)
+            Spacer().frame(height: 20)
         case .list(let items):
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in listRow(item) }
@@ -52,10 +45,9 @@ struct MarkdownView: View {
         case .table(let head, let rows):
             ScrollView(.horizontal, showsIndicators: false) {
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 7) {
-                    GridRow { ForEach(Array(head.enumerated()), id: \.offset) { Text($1.uppercased()).font(.mono(11)).tracking(0.8).foregroundStyle(Neon.cyan) } }
+                    GridRow { ForEach(Array(head.enumerated()), id: \.offset) { Text($1).font(.read(13, .semibold)).foregroundStyle(Ink.text) } }
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                        Divider().overlay(Neon.hair)
-                        GridRow { ForEach(Array(row.enumerated()), id: \.offset) { Text(MarkdownView.inline($1)).font(.read(13.5)).foregroundStyle(Neon.prose) } }
+                        GridRow { ForEach(Array(row.enumerated()), id: \.offset) { Text(MarkdownView.inline($1)).font(.read(13.5)).foregroundStyle(Ink.prose) } }
                     }
                 }
             }
@@ -66,19 +58,16 @@ struct MarkdownView: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if let done = item.done {
                 Button { onTask?(lineOffset + item.line) } label: {
-                    ZStack {
-                        Rectangle().stroke(done ? Neon.cyan : Neon.hairStrong, lineWidth: 1).frame(width: 14, height: 14)
-                        if done { Sparkle().fill(Neon.cyan).frame(width: 8, height: 8).shadow(color: Neon.cyan, radius: 3) }
-                    }
+                    Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.system(size: 17)).foregroundStyle(done ? Ink.accent : Ink.faint)
                     .frame(width: 32, height: 32).contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle()).disabled(onTask == nil)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
                 Text(MarkdownView.inline(item.text)).font(.read(14.5))
-                    .foregroundStyle(done ? Neon.muted : Neon.prose).strikethrough(done, color: Neon.faint)
+                    .foregroundStyle(done ? Ink.muted : Ink.prose).strikethrough(done, color: Ink.faint)
             } else {
-                Text(item.ordered ? "\(item.number)." : "▸").font(.mono(item.ordered ? 12 : 11)).foregroundStyle(Neon.cyan)
-                Text(MarkdownView.inline(item.text)).font(.read(14.5)).foregroundStyle(Neon.prose).lineSpacing(4)
+                Text(item.ordered ? "\(item.number)." : "•").font(.read(14.5)).foregroundStyle(Ink.muted)
+                Text(MarkdownView.inline(item.text)).font(.read(14.5)).foregroundStyle(Ink.prose).lineSpacing(4)
             }
         }
         .padding(.leading, CGFloat(item.depth) * 16)
@@ -162,13 +151,12 @@ struct MarkdownView: View {
         var out = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
         for run in out.runs {
             if let url = run.link {
-                out[run.range].foregroundColor = url.scheme == "atlas-wiki" ? Neon.magenta : Neon.cyan
+                out[run.range].foregroundColor = url.scheme == "atlas-wiki" ? Ink.hot : Ink.accent
                 out[run.range].underlineStyle = url.scheme == "atlas-wiki" ? .init(pattern: .dash) : .single
             }
             if run.inlinePresentationIntent?.contains(.code) == true {
-                out[run.range].font = .mono(13)
-                out[run.range].foregroundColor = Neon.yellow
-                out[run.range].backgroundColor = Neon.yellow.opacity(0.06)
+                out[run.range].font = .system(size: 13, design: .monospaced)
+                out[run.range].backgroundColor = Ink.raised
             }
             if run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
                 out[run.range].foregroundColor = .white

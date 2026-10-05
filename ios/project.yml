@@ -32,10 +32,6 @@ targets:
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
         UIAppFonts:
-          - rajdhani-500.ttf
-          - rajdhani-600.ttf
-          - rajdhani-700.ttf
-          - sharetechmono-400.ttf
           - switzer-400.ttf
           - switzer-500.ttf
           - switzer-600.ttf

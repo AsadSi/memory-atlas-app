@@ -20,6 +20,7 @@ struct NotePanel: View {
     let id: String
     var trail: [String]
     var open: (String) -> Void
+    var back: () -> Void
     var edit: () -> Void
     var showOnMap: () -> Void
     var deleted: (Note) -> Void
@@ -45,8 +46,8 @@ struct NotePanel: View {
                     icon("pencil", "Edit memory", action: edit)
                     Button { delete(note) } label: {
                         Group {
-                            if armed { Text("DELETE?").font(.display(12, .bold)).tracking(1.6).foregroundStyle(Neon.magenta).shadow(color: Neon.magenta, radius: 6).padding(.horizontal, 6) }
-                            else { Image(systemName: "delete.left").font(.system(size: 15)).foregroundStyle(Neon.muted) }
+                            if armed { Text("Delete?").font(.read(15)).foregroundStyle(Ink.hot).padding(.horizontal, 6) }
+                            else { Image(systemName: "delete.left").font(.system(size: 15)).foregroundStyle(Ink.muted) }
                         }
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
@@ -59,30 +60,30 @@ struct NotePanel: View {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 8) {
                             Spark(color: c, size: 11)
-                            Text(note.kind.single.uppercased()).font(.mono(11)).tracking(2).foregroundStyle(c)
-                            Text("· \(links.count) LINKS").font(.mono(11)).tracking(2).foregroundStyle(Neon.faint)
+                            Text(note.kind.single).font(.read(13)).foregroundStyle(c)
+                            Text("· \(links.count) links").font(.read(13)).foregroundStyle(Ink.faint)
                             if note.kind == .personal { Spacer(minLength: 4); collectionMenu(note) }
                         }
-                        Text(note.title.uppercased())
-                            .font(.display(30, .bold)).foregroundStyle(.white)
-                            .shadow(color: c.opacity(0.45), radius: 9)
+                        Text(note.title)
+                            .font(.read(28, .semibold)).foregroundStyle(.white)
+                            
                             .padding(.top, 10).padding(.bottom, 8)
                             .fixedSize(horizontal: false, vertical: true)
                         if let d = parts.meta["description"] {
                             Text(MarkdownView.inline(d)).font(.read(15)).foregroundStyle(Color(hex: 0xC3D6E2)).lineSpacing(4).padding(.bottom, 10)
                         }
-                        Text("Updated \(ago(note.modified))" + (note.by.map { " by \($0 == "you" ? "you" : $0.capitalized)" } ?? "")).font(.mono(11)).foregroundStyle(Neon.muted).padding(.bottom, 18)
+                        Text("Updated \(ago(note.modified))" + (note.by.map { " by \($0 == "you" ? "you" : $0.capitalized)" } ?? "")).font(.read(13)).foregroundStyle(Ink.muted).padding(.bottom, 18)
                         if vault.opensAsFile(note) {
-                            NeonButton(title: vault.attachment(of: note) == nil ? "Open HTML document ↗" : "Open attachment ↗", primary: true) {
+                            TextButton(title: vault.attachment(of: note) == nil ? "Open HTML document ↗" : "Open attachment ↗", primary: true) {
                                 do { preview = try vault.preview(note) } catch { toast(error.localizedDescription) }
                             }
                             .padding(.bottom, 20)
                         }
                         HStack {
-                            Eyebrow(text: links.isEmpty ? "Not linked to anything" : "Linked", color: links.isEmpty ? Neon.magenta : Neon.muted)
+                            Eyebrow(text: links.isEmpty ? "Not linked to anything" : "Linked", color: links.isEmpty ? Ink.hot : Ink.muted)
                             Spacer()
                             Button { linking = true } label: {
-                                Text("+ LINK TO…").font(.display(12, .bold)).tracking(1.4).foregroundStyle(Neon.cyan).frame(minHeight: 44).contentShape(Rectangle())
+                                Text("Link to…").font(.read(15)).foregroundStyle(Ink.accent).frame(minHeight: 44).contentShape(Rectangle())
                             }
                             .buttonStyle(PressStyle())
                         }
@@ -90,7 +91,7 @@ struct NotePanel: View {
                             FlowLayout(spacing: 14, lineSpacing: 2) {
                                 ForEach(links) { l in
                                     Button { open(l.id) } label: {
-                                        HStack(spacing: 7) { Spark(color: l.kind.color, size: 8); Text(l.title).font(.display(14)).foregroundStyle(Color(hex: 0xA9C0CF)).lineLimit(1) }
+                                        HStack(spacing: 7) { Spark(color: l.kind.color, size: 8); Text(l.title).font(.display(14)).foregroundStyle(Ink.prose).lineLimit(1) }
                                             .frame(height: 30)
                                     }
                                     .buttonStyle(PressStyle())
@@ -100,7 +101,7 @@ struct NotePanel: View {
                         } else {
                             Spacer().frame(height: 12)
                         }
-                        Rectangle().fill(LinearGradient(colors: [c, .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.7, y: 0.5))).frame(height: 1).opacity(0.5).padding(.bottom, 20)
+                        Spacer().frame(height: 12)
                         MarkdownView(text: parts.text, lineOffset: parts.lineOffset) { line in
                             do { _ = try vault.toggleTask(note, line: line) } catch { toast(error.localizedDescription) }
                         }
@@ -114,6 +115,7 @@ struct NotePanel: View {
                     return .handled
                 })
             }
+            .swipe(right: back)
             .onChange(of: id) { armed = false }
             .alert("New collection", isPresented: $naming) {
                 TextField("Name", text: $newName)
@@ -127,7 +129,7 @@ struct NotePanel: View {
                     .presentationBackground(Color(red: 3 / 255, green: 3 / 255, blue: 7 / 255))
             }
         } else {
-            VStack { Spacer(); Text("That memory no longer exists.").font(.mono(12)).foregroundStyle(Neon.muted); Spacer() }
+            VStack { Spacer(); Text("That memory no longer exists.").font(.read(14)).foregroundStyle(Ink.muted); Spacer() }
         }
     }
 
@@ -141,10 +143,10 @@ struct NotePanel: View {
             Button("New collection…", systemImage: "plus") { newName = ""; naming = true }
         } label: {
             HStack(spacing: 4) {
-                Text("IN \((note.collection ?? "Unsorted").uppercased())").lineLimit(1)
+                Text("In \(note.collection ?? "Unsorted")").lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
             }
-            .font(.mono(11)).tracking(1.2).foregroundStyle(Kind.personal.color).frame(minHeight: 44).contentShape(Rectangle())
+            .font(.read(13)).foregroundStyle(Kind.personal.color).frame(minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityLabel("Collection: \(note.collection ?? "Unsorted")")
     }
@@ -160,17 +162,17 @@ struct NotePanel: View {
         HStack(spacing: 6) {
             ForEach(trail.suffix(2), id: \.self) { tid in
                 if let t = vault.byID[tid], tid != id {
-                    Button { open(tid) } label: { Text(t.title.uppercased()).lineLimit(1).frame(maxWidth: 90) }.buttonStyle(PressStyle()).foregroundStyle(Neon.muted)
-                    Text("›").foregroundStyle(Neon.faint)
+                    Button { open(tid) } label: { Text(t.title).lineLimit(1).frame(maxWidth: 90) }.buttonStyle(PressStyle()).foregroundStyle(Ink.muted)
+                    Text("›").foregroundStyle(Ink.faint)
                 }
             }
-            Text(note.title.uppercased()).lineLimit(1).foregroundStyle(note.kind.color)
+            Text(note.title).lineLimit(1).foregroundStyle(note.kind.color)
         }
-        .font(.mono(10)).tracking(0.6)
+        .font(.read(13))
     }
 
     private func icon(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: name).font(.system(size: 15)).foregroundStyle(Neon.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
+        Button(action: action) { Image(systemName: name).font(.system(size: 15)).foregroundStyle(Ink.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
             .buttonStyle(PressStyle()).accessibilityLabel(label)
     }
 
@@ -209,14 +211,14 @@ struct EditorPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             // Save and Cancel stay put while the fields scroll, so they are never under the keyboard.
             HStack {
-                Text((id == nil ? "New memory" : "Edit memory").uppercased()).font(.display(24, .bold)).tracking(1)
+                Text((id == nil ? "New memory" : "Edit memory")).font(.display(24, .bold))
                 Spacer()
                 Button(action: cancel) {
-                    Text(armed ? "DISCARD?" : "CANCEL").font(.display(13, .bold)).tracking(1.6).foregroundStyle(armed ? Neon.magenta : Neon.muted)
+                    Text(armed ? "Discard?" : "Cancel").font(.display(13, .bold)).foregroundStyle(armed ? Ink.hot : Ink.muted)
                         .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
-                NeonButton(title: "Save", primary: true, action: save)
+                TextButton(title: "Save", primary: true, action: save)
             }
             .padding(.horizontal, 22).padding(.top, 16).padding(.bottom, 8)
             .contentShape(Rectangle()).onTapGesture { focus = nil }
@@ -224,17 +226,17 @@ struct EditorPanel: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         field("Title") {
-                            TextField("", text: $title, prompt: Text("A clear name for this memory").foregroundStyle(Neon.faint))
+                            TextField("", text: $title, prompt: Text("A clear name for this memory").foregroundStyle(Ink.faint))
                                 .focused($focus, equals: .title).submitLabel(.next).onSubmit { focus = .body }
                                 .onChange(of: title) { if title.count > 180 { title = String(title.prefix(180)) } }
                         }
                         field("Type") {
                             Picker("Type", selection: $kind) { ForEach(Kind.writable) { Text($0.single).tag($0) } }
-                                .pickerStyle(.menu).tint(Neon.text).frame(maxWidth: .infinity, alignment: .leading)
+                                .pickerStyle(.menu).tint(Ink.text).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         if kind == .personal {
                             field("Collection") {
-                                TextField("", text: $collection, prompt: Text("Empty sorts it for you").foregroundStyle(Neon.faint))
+                                TextField("", text: $collection, prompt: Text("Empty sorts it for you").foregroundStyle(Ink.faint))
                                     .autocorrectionDisabled().submitLabel(.next).onSubmit { focus = .body }
                             }
                         }
@@ -242,14 +244,13 @@ struct EditorPanel: View {
                             Eyebrow(text: "What should be remembered?")
                             // A fixed height that fits above the keyboard on the smallest phone: the text scrolls inside, the form around it.
                             TextEditor(text: $bodyText)
-                                .font(.mono(13.5)).scrollContentBackground(.hidden).focused($focus, equals: .body)
-                                .padding(8).background(Neon.cyan.opacity(0.03))
-                                .overlay(Rectangle().stroke(focus == .body ? Neon.cyan : Neon.hair, lineWidth: 1))
+                                .font(.read(15)).scrollContentBackground(.hidden).focused($focus, equals: .body)
+                                .padding(8).background(Ink.accent.opacity(0.03))
                                 .frame(height: 280)
                         }
                         .id(Field.body)
                         field("Connect to") {
-                            TextField("", text: $connect, prompt: Text("Memory titles, separated by commas").foregroundStyle(Neon.faint))
+                            TextField("", text: $connect, prompt: Text("Memory titles, separated by commas").foregroundStyle(Ink.faint))
                                 .focused($focus, equals: .connect).submitLabel(.done).autocorrectionDisabled()
                         }
                         .id(Field.connect)
@@ -262,12 +263,12 @@ struct EditorPanel: View {
                 // Scroll once the keyboard has risen, or the field ends up under it on a small phone.
                 .onChange(of: focus) {
                     guard let f = focus, f != .title else { return }
-                    Task { try? await Task.sleep(for: .milliseconds(350)); withAnimation(Neon.easeOut) { proxy.scrollTo(f, anchor: f == .connect ? .center : .top) } }
+                    Task { try? await Task.sleep(for: .milliseconds(350)); withAnimation(Ink.easeOut) { proxy.scrollTo(f, anchor: f == .connect ? .center : .top) } }
                 }
             }
         }
         .keyboardDone()
-        .foregroundStyle(Neon.text)
+        .foregroundStyle(Ink.text)
         .interactiveDismissDisabled(dirty)
         .onAppear(perform: load)
     }
@@ -275,9 +276,8 @@ struct EditorPanel: View {
     private func field<C: View>(_ label: String, @ViewBuilder content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Eyebrow(text: label)
-            content().font(.read(15)).padding(.vertical, 8).padding(.horizontal, 4)
-                .background(Neon.cyan.opacity(0.03))
-                .overlay(alignment: .bottom) { Rectangle().fill(Neon.hairStrong).frame(height: 1) }
+            content().font(.read(15)).padding(.vertical, 10).padding(.horizontal, 12)
+                .background(Ink.plate, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
 
@@ -322,32 +322,30 @@ struct LinkPicker: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Eyebrow(text: "Link to")
-                    Text(note.title.uppercased()).font(.display(20, .bold)).foregroundStyle(Neon.text).lineLimit(1)
+                    Text(note.title).font(.display(20, .bold)).foregroundStyle(Ink.text).lineLimit(1)
                 }
                 Spacer()
-                Button("CLOSE") { dismiss() }.font(.display(13, .bold)).tracking(1.6).foregroundStyle(Neon.muted).frame(minHeight: 44).buttonStyle(PressStyle())
-                NeonButton(title: picked.isEmpty ? "Link" : "Link \(picked.count)", primary: true, action: save).disabled(picked.isEmpty).opacity(picked.isEmpty ? 0.4 : 1)
+                Button("Close") { dismiss() }.font(.read(15)).foregroundStyle(Ink.muted).frame(minHeight: 44).buttonStyle(PressStyle())
+                TextButton(title: picked.isEmpty ? "Link" : "Link \(picked.count)", primary: true, action: save).disabled(picked.isEmpty).opacity(picked.isEmpty ? 0.4 : 1)
             }
             .padding(.horizontal, 20).padding(.top, 18)
             HStack(spacing: 8) {
-                Text(">").font(.mono(15)).foregroundStyle(Neon.cyan)
-                TextField("", text: $query, prompt: Text("search for more").foregroundStyle(Neon.faint))
-                    .font(.mono(15)).foregroundStyle(Neon.text).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
+                Image(systemName: "magnifyingglass").foregroundStyle(Ink.muted)
+                TextField("", text: $query, prompt: Text("Search for more").foregroundStyle(Ink.faint))
+                    .font(.read(15)).foregroundStyle(Ink.text).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search)
             }
-            .padding(.vertical, 10).overlay(alignment: .bottom) { Rectangle().fill(Neon.hairStrong).frame(height: 1) }
+            .padding(.vertical, 10).padding(.horizontal, 12)
+            .background(Ink.plate, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .padding(.horizontal, 20).padding(.top, 10)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     Eyebrow(text: query.isEmpty ? "Suggested · shares words with the title" : "Matches").padding(.top, 16).padding(.bottom, 6)
-                    if shown.isEmpty { Text(query.isEmpty ? "No suggestions. Search for a memory to link." : "No memory matches that.").font(.mono(12)).foregroundStyle(Neon.muted).padding(.vertical, 24) }
+                    if shown.isEmpty { Text(query.isEmpty ? "No suggestions. Search for a memory to link." : "No memory matches that.").font(.read(14)).foregroundStyle(Ink.muted).padding(.vertical, 24) }
                     ForEach(shown) { n in
                         let on = picked.contains { $0.id == n.id }
                         Button { if on { picked.removeAll { $0.id == n.id } } else { picked.append(n) }; haptic(.selection) } label: {
                             HStack(spacing: 12) {
-                                ZStack {
-                                    Rectangle().stroke(on ? Neon.cyan : Neon.hairStrong, lineWidth: 1).frame(width: 16, height: 16)
-                                    if on { Sparkle().fill(Neon.cyan).frame(width: 9, height: 9) }
-                                }
+                                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 19)).foregroundStyle(on ? Ink.accent : Ink.faint)
                                 NoteCard(note: n)
                             }
                             .contentShape(Rectangle())

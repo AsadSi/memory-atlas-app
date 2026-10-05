@@ -20,6 +20,8 @@ struct RootView: View {
     @State private var panel: Panel?
     @State private var detent = PresentationDetent.fraction(0.55)
     @State private var trail: [String] = []
+    /// The notes opened before this one in the same sheet, so a swipe right goes back through them.
+    @State private var back: [String] = []
     @State private var searching = false
     @State private var query = ""
     @State private var results: [Note] = []
@@ -40,10 +42,19 @@ struct RootView: View {
                 SkyView(sky: sky) { hit in tapSky(hit) }
                     .ignoresSafeArea()
                     .opacity(tab == .atlas ? 1 : 0)
-                if tab == .notes { NotesView(filter: query, open: { closeSearch(keep: false, clear: false); openNote($0) }, toast: { show($0) }).padding(.top, 64).transition(.opacity) }
-                if tab == .library { LibraryView(hidden: hidden, open: openNote, today: openToday, toast: { show($0) }).padding(.top, 64).transition(.opacity) }
-                if tab == .trash { TrashView(toast: show).padding(.top, 64).transition(.opacity) }
-                VStack(spacing: 0) { topBar; if let kept, !searching, tab == .atlas { keptChip(kept) } }
+                // A drag on the sky pans it, so on the map only a swipe from the screen's edge changes tabs.
+                if tab == .atlas {
+                    HStack {
+                        Color.clear.frame(width: 22).contentShape(Rectangle()).swipe(right: { step(-1) })
+                        Spacer()
+                        Color.clear.frame(width: 22).contentShape(Rectangle()).swipe(left: { step(1) })
+                    }
+                    .ignoresSafeArea()
+                }
+                if tab == .notes { NotesView(filter: query, open: { closeSearch(keep: false, clear: false); openNote($0) }, next: { step(1) }, toast: { show($0) }).padding(.top, 8).transition(.opacity) }
+                if tab == .library { LibraryView(hidden: hidden, open: openNote, today: openToday, toast: { show($0) }).swipe(left: { step(1) }, right: { step(-1) }, follow: 0.35).padding(.top, 8).transition(.opacity) }
+                if tab == .trash { TrashView(toast: show).swipe(right: { step(-1) }, follow: 0.35).padding(.top, 8).transition(.opacity) }
+                if tab == .atlas { VStack(spacing: 0) { topBar; if let kept, !searching { keptChip(kept) } } }
                 // Pages scroll under the tab bar, so fade them out before it.
                 if tab != .atlas {
                     VStack { Spacer(); LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3)], startPoint: .top, endPoint: .bottom).frame(height: 300) }
@@ -65,9 +76,9 @@ struct RootView: View {
             .onChange(of: searching) { updateInsets(geo) }
         }
         .background(.black)
-        .animation(Neon.easeOut, value: tab)
-        .animation(Neon.easeOut, value: searching)
-        .animation(Neon.easeOut, value: capturing)
+        .animation(Ink.easeOut, value: tab)
+        .animation(Ink.easeOut, value: searching)
+        .animation(Ink.easeOut, value: capturing)
         .onChange(of: vault.version) { syncSky() }
         // A search belongs to the tab it was typed on: the Notes filter doesn't follow you to the map.
         .onChange(of: tab) { if !searching { query = "" } }
@@ -76,7 +87,7 @@ struct RootView: View {
             Group {
                 switch p {
                 case .note(let id):
-                    NotePanel(id: id, trail: trail, open: openNote, edit: { edit(id) }, showOnMap: { showOnMap(id) }, deleted: deleted, toast: { show($0) })
+                    NotePanel(id: id, trail: trail, open: openNote, back: goBack, edit: { edit(id) }, showOnMap: { showOnMap(id) }, deleted: deleted, toast: { show($0) })
                 case .edit(let id):
                     EditorPanel(id: id, done: { saved in
                         detent = .fraction(0.55)
@@ -94,7 +105,7 @@ struct RootView: View {
         }
         .onChange(of: panel) { old, new in
             if case .note(let id) = new { select(id) }
-            if new == nil { sky.selected = nil; sky.wake() }
+            if new == nil { back = []; sky.selected = nil; sky.wake() }
         }
         .keyboardDone()
         .preferredColorScheme(.dark)
@@ -104,27 +115,16 @@ struct RootView: View {
 
     private var topBar: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 9) {
-                ZStack {
-                    Circle().stroke(Neon.cyan.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [2, 2])).frame(width: 24, height: 24)
-                    Spark(color: Neon.cyan, size: 16)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    (Text("MEMORY") + Text("//").foregroundColor(Neon.magenta) + Text("ATLAS")).font(.display(14, .bold)).tracking(2)
-                    Text(vault.inCloud ? "ICLOUD VAULT" : "ON THIS PHONE").font(.mono(7)).tracking(1.6).foregroundStyle(Neon.muted)
-                }
-            }
             Spacer()
             if tab == .atlas {
                 Button { sky.fit(); haptic(.light) } label: {
-                    Image(systemName: "scope").font(.system(size: 17)).foregroundStyle(Neon.muted).frame(width: 44, height: 44).contentShape(Rectangle())
+                    Image(systemName: "scope").font(.system(size: 17)).foregroundStyle(Ink.muted).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle()).accessibilityLabel("Fit everything")
             }
         }
-        .foregroundStyle(Neon.text)
+        .foregroundStyle(Ink.text)
         .padding(.horizontal, 18).frame(height: 56)
-        .background(LinearGradient(colors: [.black.opacity(0.85), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .top))
     }
 
     private func bottom(_ geo: GeometryProxy) -> some View {
@@ -146,20 +146,19 @@ struct RootView: View {
         HStack(spacing: 10) {
             Button(action: openSearch) {
                 HStack(spacing: 10) {
-                    Text(">").font(.mono(16)).foregroundStyle(Neon.cyan)
-                    Text(query.isEmpty ? (tab == .notes ? "search notes" : "search or jump to") : query).font(.mono(14)).foregroundStyle(query.isEmpty ? Neon.muted : Neon.text).lineLimit(1)
+                    Image(systemName: "magnifyingglass").font(.system(size: 15)).foregroundStyle(Ink.muted)
+                    Text(query.isEmpty ? (tab == .notes ? "Search notes" : "Search or jump to") : query).font(.read(15)).foregroundStyle(query.isEmpty ? Ink.muted : Ink.text).lineLimit(1)
                     Spacer()
                 }
                 .padding(.horizontal, 14).frame(height: 48)
-                .background(Neon.plate, in: Chamfer(cut: 10))
-                .overlay(Chamfer(cut: 10).stroke(Neon.hairStrong, lineWidth: 1))
+                .background(Ink.plate, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle()).accessibilityLabel("Search")
             Button(action: startNote) {
-                Image(systemName: "plus").font(.system(size: 19, weight: .bold)).foregroundStyle(Color(hex: 0x0A0A00))
-                    .frame(width: 54, height: 48).background(Neon.yellow, in: Chamfer(cut: 10)).shadow(color: Neon.yellow.opacity(0.35), radius: 10)
-                    .overlay(alignment: .topTrailing) { if !captureText.isEmpty { Circle().fill(Neon.magenta).frame(width: 8, height: 8).padding(5) } }
+                Image(systemName: "square.and.pencil").font(.system(size: 22, weight: .regular)).foregroundStyle(Ink.text)
+                    .frame(width: 48, height: 48).contentShape(Rectangle())
+                    .overlay(alignment: .topTrailing) { if !captureText.isEmpty { Circle().fill(Ink.accent).frame(width: 6, height: 6).padding(8) } }
             }
             .buttonStyle(PressStyle()).accessibilityLabel(captureText.isEmpty ? "New note" : "New note, draft kept")
             .contextMenu {
@@ -176,10 +175,9 @@ struct RootView: View {
             ForEach(Tab.allCases, id: \.self) { t in
                 Button { if tab != t { tab = t; haptic(.selection) } } label: {
                     HStack(spacing: 5) {
-                        Text(String(format: "%02d", t.rawValue + 1)).font(.mono(9)).foregroundStyle(Neon.faint)
-                        Text(t.title.uppercased()).font(.display(14, .bold)).tracking(2)
-                            .foregroundStyle(tab == t ? Neon.text : Neon.muted)
-                        if t == .trash, !vault.trash.isEmpty { Text("\(vault.trash.count)").font(.mono(9)).foregroundStyle(Neon.yellow).baselineOffset(6) }
+                        Text(t.title).font(.read(15, tab == t ? .semibold : .regular))
+                            .foregroundStyle(tab == t ? Ink.text : Ink.faint)
+                        if t == .trash, !vault.trash.isEmpty { Text("\(vault.trash.count)").font(.read(11)).foregroundStyle(Ink.muted).baselineOffset(6) }
                     }
                     .frame(maxWidth: .infinity).frame(height: 52)
                     // The whole tab is the target, not just its letters.
@@ -188,15 +186,6 @@ struct RootView: View {
                 .buttonStyle(PressStyle())
             }
         }
-        .overlay(alignment: .bottomLeading) {
-            GeometryReader { g in
-                let w = g.size.width / CGFloat(Tab.allCases.count)
-                Rectangle().fill(Neon.magenta).frame(width: w, height: 2).shadow(color: Neon.magenta, radius: 6)
-                    .offset(x: w * CGFloat(tab.rawValue), y: g.size.height - 2)
-                    .animation(Neon.easeInOut, value: tab)
-            }
-        }
-        .overlay(alignment: .bottom) { Rectangle().fill(Neon.hair).frame(height: 1) }
         .padding(.horizontal, 12)
     }
 
@@ -213,7 +202,7 @@ struct RootView: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 kindChip("Everything", count: hidden.isEmpty ? "\(vault.notes.count)" : "\(shown.reduce(0) { $0 + $1.count })/\(vault.notes.count)",
-                         color: Neon.text, on: hidden.isEmpty) { filter([]) }
+                         color: Ink.text, on: hidden.isEmpty) { filter([]) }
                 ForEach(all, id: \.kind) { item in
                     let k = item.kind, n = item.count
                     let solo = shown.count == 1 && shown[0].kind == k, off = hidden.contains(k)
@@ -234,13 +223,12 @@ struct RootView: View {
     private func kindChip(_ name: String, count: String, color: Color, on: Bool, off: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                Spark(color: off ? Neon.faint : color, size: 8)
-                Text(name.uppercased()).font(.display(13, .bold)).tracking(1.2).foregroundStyle(off ? Neon.faint : on ? Neon.text : Neon.muted)
-                Text(count).font(.mono(10)).foregroundStyle(off ? Neon.faint : color.opacity(0.85))
+                Spark(color: off ? Ink.faint : color, size: 8)
+                Text(name).font(.display(13, .bold)).foregroundStyle(off ? Ink.faint : on ? Ink.text : Ink.muted)
+                Text(count).font(.read(12)).foregroundStyle(Ink.faint)
             }
             .padding(.horizontal, 12).frame(height: 34)
-            .background(on ? color.opacity(0.12) : Neon.plate, in: Chamfer(cut: 7))
-            .overlay(Chamfer(cut: 7).stroke(on ? color.opacity(0.7) : Neon.hair, lineWidth: 1))
+            .background(on ? Ink.raised : Ink.plate, in: Capsule())
             .frame(height: 44).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -252,7 +240,7 @@ struct RootView: View {
     private func filter(_ next: Set<Kind>) {
         guard next != hidden else { return }
         haptic(.selection)
-        withAnimation(Neon.easeOut) { hidden = next }
+        withAnimation(Ink.easeOut) { hidden = next }
         if case .note(let id) = panel, let k = vault.byID[id]?.kind, next.contains(k) { panel = nil }
         sky.hidden = next
         if tab == .atlas { sky.fit() } else { sky.wake() }
@@ -268,26 +256,26 @@ struct RootView: View {
     private var captureBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Eyebrow(text: "New note // first line is the title")
+                Eyebrow(text: "New note · first line is the title")
                 Spacer()
-                Button("ANY TYPE ›") { capturing = false; captureFocus = false; edit(nil) }.font(.mono(10)).foregroundStyle(Neon.cyan)
+                Button("Any type") { capturing = false; captureFocus = false; edit(nil) }.font(.read(13)).foregroundStyle(Ink.accent)
             }
             HStack(alignment: .bottom, spacing: 10) {
-                TextField("", text: $captureText, prompt: Text("watch Frieren").foregroundStyle(Neon.faint), axis: .vertical)
-                    .font(.read(16)).foregroundStyle(Neon.text).focused($captureFocus).lineLimit(1...6)
+                TextField("", text: $captureText, prompt: Text("watch Frieren").foregroundStyle(Ink.faint), axis: .vertical)
+                    .font(.read(16)).foregroundStyle(Ink.text).focused($captureFocus).lineLimit(1...6)
                     .padding(.vertical, 11)
-                Button { endCapture() } label: { Image(systemName: "xmark").foregroundStyle(Neon.muted).frame(width: 40, height: 44).contentShape(Rectangle()) }
+                Button { endCapture() } label: { Image(systemName: "xmark").foregroundStyle(Ink.muted).frame(width: 40, height: 44).contentShape(Rectangle()) }
                     .accessibilityLabel("Discard note")
                 Button(action: capture) {
-                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(Color(hex: 0x0A0A00))
-                        .frame(width: 44, height: 44).background(Neon.yellow, in: Chamfer(cut: 8))
+                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(Ink.text)
+                        .frame(width: 44, height: 44)
                 }
                 .buttonStyle(PressStyle()).accessibilityLabel("Save note")
                 .disabled(captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(14).background(Neon.plate, in: Chamfer(cut: 12))
-        .overlay(Chamfer(cut: 12).stroke(Neon.hairStrong, lineWidth: 1))
+        .padding(14).background(Ink.plate, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        
         .padding(.horizontal, 12)
     }
 
@@ -298,16 +286,15 @@ struct RootView: View {
 
     private var searchField: some View {
         HStack(spacing: 10) {
-            Text(">").font(.mono(18)).foregroundStyle(Neon.cyan).shadow(color: Neon.cyan, radius: 4)
-            TextField("", text: $query, prompt: Text(tab == .notes ? "search notes or a collection" : "search your memory").foregroundStyle(Neon.faint))
-                .font(.mono(16)).foregroundStyle(Neon.text).focused($searchFocus).autocorrectionDisabled().textInputAutocapitalization(.never)
+            Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(Ink.muted)
+            TextField("", text: $query, prompt: Text(tab == .notes ? "Search notes or a collection" : "Search your memory").foregroundStyle(Ink.faint))
+                .font(.read(16)).foregroundStyle(Ink.text).focused($searchFocus).autocorrectionDisabled().textInputAutocapitalization(.never)
                 .submitLabel(.search).onSubmit { if !results.isEmpty { closeSearch(keep: true) } }
-            Button { closeSearch(keep: false) } label: { Image(systemName: "xmark").foregroundStyle(Neon.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
+            Button { closeSearch(keep: false) } label: { Image(systemName: "xmark").foregroundStyle(Ink.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
                 .accessibilityLabel("Close search")
         }
         .padding(.leading, 16).frame(height: 54)
-        .background(Neon.plate, in: Chamfer(cut: 12))
-        .overlay(Chamfer(cut: 12).stroke(Neon.hairStrong, lineWidth: 1))
+        .background(Ink.plate, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .padding(.horizontal, 12)
         .onChange(of: query) { runSearch() }
     }
@@ -317,21 +304,21 @@ struct RootView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if !results.isEmpty {
                     Button { closeSearch(keep: true) } label: {
-                        HStack { Image(systemName: "scope"); Text("SHOW \(results.count) ON MAP"); Spacer() }
-                            .font(.mono(11)).tracking(1).foregroundStyle(Neon.cyan).padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
+                        HStack { Image(systemName: "scope"); Text("Show \(results.count) on map"); Spacer() }
+                            .font(.read(13)).foregroundStyle(Ink.accent).padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
                     }
                 }
                 ForEach(query.isEmpty ? Array(vault.notes.prefix(8)) : results) { n in
                     Button { closeSearch(keep: false); openNote(n.id) } label: { resultRow(n) }.buttonStyle(PressStyle())
                 }
-                if !query.isEmpty, results.isEmpty { Text("No memory matches that.").font(.mono(12)).foregroundStyle(Neon.muted).padding(30).frame(maxWidth: .infinity) }
+                if !query.isEmpty, results.isEmpty { Text("No memory matches that.").font(.read(14)).foregroundStyle(Ink.muted).padding(30).frame(maxWidth: .infinity) }
             }
         }
         .scrollDismissesKeyboard(.interactively)
         .frame(maxHeight: geo.size.height * 0.38)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Neon.plate, in: Chamfer(cut: 14))
-        .overlay(Chamfer(cut: 14).stroke(Neon.hairStrong, lineWidth: 1))
+        .background(Ink.plate, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        
         .padding(.horizontal, 12)
     }
 
@@ -339,11 +326,11 @@ struct RootView: View {
         HStack(spacing: 12) {
             Spark(color: n.kind.color, size: 9)
             VStack(alignment: .leading, spacing: 2) {
-                Text(highlight(n.title)).font(.display(16, .bold)).foregroundStyle(Neon.text).lineLimit(1)
-                Text(n.excerpt).font(.read(12.5)).foregroundStyle(Neon.muted).lineLimit(1)
+                Text(highlight(n.title)).font(.display(16, .bold)).foregroundStyle(Ink.text).lineLimit(1)
+                Text(n.excerpt).font(.read(12.5)).foregroundStyle(Ink.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
-            Text(n.kind.single.uppercased()).font(.mono(9)).tracking(1.2).foregroundStyle(n.kind.color.opacity(0.8))
+            Text(n.kind.single).font(.read(13)).foregroundStyle(n.kind.color.opacity(0.8))
         }
         .padding(.horizontal, 16).padding(.vertical, 11).contentShape(Rectangle())
     }
@@ -351,18 +338,17 @@ struct RootView: View {
     private func highlight(_ s: String) -> AttributedString {
         var a = AttributedString(s)
         for word in query.lowercased().split(separator: " ") {
-            if let r = a.range(of: word, options: .caseInsensitive) { a[r].foregroundColor = Neon.yellow }
+            if let r = a.range(of: word, options: .caseInsensitive) { a[r].foregroundColor = Ink.accent }
         }
         return a
     }
 
     private func keptChip(_ q: String) -> some View {
         HStack(spacing: 10) {
-            Text("\(sky.match?.count ?? 0) STARS · “\(q)”").font(.mono(11)).foregroundStyle(Neon.cyan)
-            Button { kept = nil; sky.match = nil; sky.wake() } label: { Image(systemName: "xmark").font(.system(size: 11)).foregroundStyle(Neon.muted).frame(width: 26, height: 26) }
+            Text("\(sky.match?.count ?? 0) stars · “\(q)”").font(.read(13)).foregroundStyle(Ink.text)
+            Button { kept = nil; sky.match = nil; sky.wake() } label: { Image(systemName: "xmark").font(.system(size: 11)).foregroundStyle(Ink.muted).frame(width: 26, height: 26) }
         }
-        .padding(.leading, 12).background(Neon.plate)
-        .overlay(alignment: .leading) { Rectangle().fill(Neon.cyan).frame(width: 2) }
+        .padding(.leading, 14).padding(.trailing, 4).background(Ink.plate, in: Capsule())
     }
 
     /// The stars behind the results light up while you type, and the camera moves to them.
@@ -377,7 +363,7 @@ struct RootView: View {
 
     private func closeSearch(keep: Bool, clear: Bool = true) {
         searchFocus = false
-        withAnimation(Neon.easeOut) { searching = false }
+        withAnimation(Ink.easeOut) { searching = false }
         if keep, !results.isEmpty { reveal(results.map(\.kind)); kept = query; tab = .atlas; if let m = sky.match { sky.fit(m) } }
         else { sky.match = nil; kept = nil }
         if clear { query = "" }
@@ -386,7 +372,7 @@ struct RootView: View {
     }
 
     private func openSearch() {
-        withAnimation(Neon.easeOut) { searching = true }
+        withAnimation(Ink.easeOut) { searching = true }
         searchFocus = true; haptic(.light)
         if !query.isEmpty { runSearch() }
     }
@@ -409,6 +395,11 @@ struct RootView: View {
     private func edit(_ id: String?) { detent = .large; panel = .edit(id) }
 
     private func openNote(_ id: String) {
+        if case .note(let current) = panel, current != id { back.append(current) }
+        present(id)
+    }
+
+    private func present(_ id: String) {
         if let k = vault.byID[id]?.kind { reveal([k]) }
         trail = Array(([id] + trail.filter { $0 != id }).prefix(6))
         panel = .note(id)
@@ -419,6 +410,16 @@ struct RootView: View {
         guard let i = sky.index[id] else { return }
         sky.selected = i; sky.ripple(i)
         if tab == .atlas { sky.focus(i) }
+    }
+
+    /// Swipe right on a note: the one before it, or out to where it was opened from.
+    private func goBack() {
+        if let previous = back.popLast() { present(previous) } else { panel = nil }
+    }
+
+    /// A swipe moves one tab along; there is no tab past either end.
+    private func step(_ by: Int) {
+        if let t = Tab(rawValue: tab.rawValue + by) { tab = t }
     }
 
     private func showOnMap(_ id: String) {
@@ -466,26 +467,25 @@ struct RootView: View {
 
     private func show(_ message: String, action: String? = nil, run: (() -> Void)? = nil) {
         let t = Toast(message: message, action: action)
-        withAnimation(Neon.easeOut) { toast = t }
+        withAnimation(Ink.easeOut) { toast = t }
         toastRun = run
         Task {
             try? await Task.sleep(for: .seconds(action == nil ? 2.6 : 6))
-            if toast == t { withAnimation(Neon.easeOut) { toast = nil } }
+            if toast == t { withAnimation(Ink.easeOut) { toast = nil } }
         }
     }
 
     @ViewBuilder private var toastView: some View {
         if let t = toast {
             HStack(spacing: 14) {
-                (Text("> ").foregroundColor(Neon.yellow) + Text(t.message)).font(.mono(12)).foregroundStyle(Neon.text).lineLimit(2)
+                Text(t.message).font(.read(14)).foregroundStyle(Ink.text).lineLimit(2)
                 if let a = t.action {
-                    Button(a.uppercased()) { let run = toastRun; withAnimation { toast = nil }; run?() }
-                        .font(.display(12, .bold)).tracking(1.8).foregroundStyle(Neon.yellow)
+                    Button(a) { let run = toastRun; withAnimation { toast = nil }; run?() }
+                        .font(.read(14, .semibold)).foregroundStyle(Ink.accent)
                 }
             }
-            .padding(.vertical, 9).padding(.horizontal, 14)
-            .background(Neon.plate)
-            .overlay(alignment: .leading) { Rectangle().fill(Neon.yellow).frame(width: 2) }
+            .padding(.vertical, 11).padding(.horizontal, 16)
+            .background(Ink.raised, in: Capsule())
             .transition(.opacity.combined(with: .offset(y: 10)))
             .padding(.bottom, 8)
         }
@@ -500,6 +500,7 @@ struct NotesView: View {
     /// What's typed in the bottom search bar: on this tab it filters the page instead of searching the map.
     var filter: String
     var open: (String) -> Void
+    var next: () -> Void = {}
     var toast: (String) -> Void = { _ in }
     @State private var collection: String?
     @State private var allToday = false
@@ -509,38 +510,38 @@ struct NotesView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if !vault.loaded {
-                    ProgressView().tint(Neon.cyan).frame(maxWidth: .infinity).padding(40)
+                    ProgressView().tint(Ink.accent).frame(maxWidth: .infinity).padding(40)
                 } else if !filter.isEmpty {
                     // A collection's name finds the whole collection: "watch list" lists everything in Watch list.
                     let named = collections.filter { $0.name.localizedCaseInsensitiveContains(filter) }
                     let shown = Set(named.flatMap { $0.notes.map(\.id) })
-                    ForEach(named, id: \.name) { group($0.name, Kind.personal.color, $0.notes, inside: true) }
-                    group(named.isEmpty ? "Best matches" : "Other matches", Neon.cyan, vault.search(filter).filter { $0.kind == .personal && !shown.contains($0.id) })
+                    ForEach(named, id: \.name) { group($0.name, $0.notes, inside: true) }
+                    group(named.isEmpty ? "Best matches" : "Other matches", vault.search(filter).filter { $0.kind == .personal && !shown.contains($0.id) })
                     if named.isEmpty, !vault.search(filter).contains(where: { $0.kind == .personal }) {
-                        Text("No note or collection matches that.").font(.mono(12)).foregroundStyle(Neon.muted).padding(40).frame(maxWidth: .infinity)
+                        Text("No note or collection matches that.").font(.read(14)).foregroundStyle(Ink.muted).padding(40).frame(maxWidth: .infinity)
                     }
                 } else if let collection {
                     Button { self.collection = nil } label: {
-                        Text("‹ ALL NOTES").font(.display(13, .bold)).tracking(1.6).foregroundStyle(Neon.cyan).frame(minHeight: 44).contentShape(Rectangle())
+                        Text("‹ All notes").font(.read(15)).foregroundStyle(Ink.accent).frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
-                    group(collection, Kind.personal.color, collections.first { $0.name == collection }?.notes ?? [], inside: true)
+                    group(collection, collections.first { $0.name == collection }?.notes ?? [], inside: true)
                 } else {
                     // Today shows its newest few, so a busy day never pushes the collections down.
                     let today = mine.filter { Calendar.current.isDateInToday($0.modified) }
-                    group("Today", Neon.yellow, allToday ? today : Array(today.prefix(3)), total: today.count,
-                          action: today.count > 3 ? (allToday ? "SHOW FEWER" : "SHOW ALL \(today.count) ›", { withAnimation(Neon.easeOut) { allToday.toggle() } }) : nil)
+                    group("Today", allToday ? today : Array(today.prefix(3)), total: today.count,
+                          action: today.count > 3 ? (allToday ? "Show fewer" : "Show all \(today.count)", { withAnimation(Ink.easeOut) { allToday.toggle() } }) : nil)
                     if !collections.isEmpty {
                         Section {
                             ForEach(collections, id: \.name) { c in
                                 Button { collection = c.name; haptic(.selection) } label: { CollectionCard(name: c.name, notes: c.notes) }
                                     .buttonStyle(PressStyle()).padding(.bottom, 2)
                             }
-                        } header: { header("Collections", Kind.personal.color, collections.count) }
+                        } header: { header("Collections", collections.count) }
                     }
-                    group("Unsorted", Neon.muted, mine.filter { $0.collection == nil }, action: ("SORT ›", sortUnsorted))
+                    group("Unsorted", mine.filter { $0.collection == nil }, action: ("Sort", sortUnsorted))
                     if mine.isEmpty {
-                        Text("Nothing here yet. Tap + to write a note; it finds its own collection.").font(.mono(12)).foregroundStyle(Neon.muted)
+                        Text("Nothing here yet. Tap + to write a note; it finds its own collection.").font(.read(14)).foregroundStyle(Ink.muted)
                             .multilineTextAlignment(.center).padding(40).frame(maxWidth: .infinity)
                     }
                 }
@@ -549,21 +550,22 @@ struct NotesView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .refreshable { vault.reload() }
+        // Inside a collection, a swipe right goes back to all notes.
+        .swipe(left: next, right: collection == nil || !filter.isEmpty ? nil : { collection = nil }, follow: collection == nil ? 0.35 : 1)
         .accessibilityIdentifier("notes")
     }
 
-    private func header(_ title: String, _ c: Color, _ count: Int, action: (label: String, run: () -> Void)? = nil) -> some View {
+    private func header(_ title: String, _ count: Int, action: (label: String, run: () -> Void)? = nil) -> some View {
         HStack(spacing: 10) {
-            Spark(color: c, size: 9)
-            Text(title.uppercased()).font(.mono(11)).tracking(2).foregroundStyle(c)
-            Text("\(count)").font(.mono(11)).foregroundStyle(Neon.faint)
-            Rectangle().fill(LinearGradient(colors: [c.opacity(0.4), .clear], startPoint: .leading, endPoint: .trailing)).frame(height: 1)
+            Text(title).font(.read(15, .semibold)).foregroundStyle(Ink.muted)
+            Text("\(count)").font(.read(15)).foregroundStyle(Ink.faint)
+            Spacer()
             if let action {
-                Button(action.label, action: action.run).font(.mono(11)).tracking(1.2).foregroundStyle(Neon.cyan)
+                Button(action.label, action: action.run).font(.read(15)).foregroundStyle(Ink.accent)
                     .frame(minHeight: 44).contentShape(Rectangle()).buttonStyle(PressStyle())
             }
         }
-        .padding(.top, 26).padding(.bottom, 8)
+        .padding(.top, 32).padding(.bottom, 4)
     }
 
     /// Try the rules again on everything in Unsorted, as atlas.py `sort_unsorted` does on the Mac.
@@ -573,16 +575,16 @@ struct NotesView: View {
     }
 
     /// `inside`: the notes of one collection, so their cards don't repeat its name.
-    @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note], inside: Bool = false, total: Int? = nil, action: (label: String, run: () -> Void)? = nil) -> some View {
+    @ViewBuilder private func group(_ title: String, _ notes: [Note], inside: Bool = false, total: Int? = nil, action: (label: String, run: () -> Void)? = nil) -> some View {
         if !notes.isEmpty {
             Section {
                 ForEach(notes.map { (key: title + $0.id, note: $0) }, id: \.key) { row in
                     Button { open(row.note.id) } label: {
-                        NoteCard(note: row.note, meta: inside ? ago(row.note.modified) : "\((row.note.collection ?? "Unsorted").uppercased()) · \(ago(row.note.modified))")
+                        NoteCard(note: row.note, meta: inside ? ago(row.note.modified) : "\((row.note.collection ?? "Unsorted")) · \(ago(row.note.modified))")
                     }
                     .buttonStyle(PressStyle()).padding(.bottom, 2)
                 }
-            } header: { header(title, c, total ?? notes.count, action: action) }
+            } header: { header(title, total ?? notes.count, action: action) }
         }
     }
 }
@@ -592,13 +594,12 @@ struct CollectionCard: View {
     var notes: [Note]
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(name).font(.display(20, .bold)).foregroundStyle(Neon.text).multilineTextAlignment(.leading)
-            Text(notes.prefix(4).map(\.title).joined(separator: " · ")).font(.read(13)).foregroundStyle(Neon.muted).lineLimit(2).multilineTextAlignment(.leading)
-            Text("\(notes.count) NOTE\(notes.count == 1 ? "" : "S") · \(ago(notes[0].modified))").font(.mono(10)).tracking(0.6).foregroundStyle(Neon.faint)
+            Text(name).font(.display(20, .bold)).foregroundStyle(Ink.text).multilineTextAlignment(.leading)
+            Text(notes.prefix(4).map(\.title).joined(separator: " · ")).font(.read(13)).foregroundStyle(Ink.muted).lineLimit(2).multilineTextAlignment(.leading)
+            Text("\(notes.count) note\(notes.count == 1 ? "" : "s") · \(ago(notes[0].modified))").font(.read(13)).foregroundStyle(Ink.faint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 11).padding(.leading, 16).padding(.trailing, 8)
-        .overlay(alignment: .topLeading) { Rectangle().fill(Kind.personal.color).frame(width: 2, height: 26).shadow(color: Kind.personal.color, radius: 4).padding(.top, 13) }
+        .padding(.vertical, 12)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -622,43 +623,43 @@ struct LibraryView: View {
             // Lazy, with each group's cards as direct children, so a vault of hundreds only builds what's on screen.
             LazyVStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Eyebrow(text: "Library")
+                    Text("Library").font(.read(28, .semibold)).foregroundStyle(Ink.text)
                     Spacer()
                     Button(action: today) {
-                        Text("TODAY ›").font(.display(13, .bold)).tracking(1.6).foregroundStyle(Neon.cyan).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        Text("Today").font(.read(15)).foregroundStyle(Ink.accent).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle()).accessibilityLabel("Today's note")
                 }
-                .padding(.top, -12)
-                Text("EVERYTHING YOU KNOW").font(.display(30, .bold)).tracking(1).foregroundStyle(Neon.text).padding(.top, -10)
+                .padding(.top, 8)
                 vaultRow
                 HStack(spacing: 8) {
-                    Text(">").font(.mono(14)).foregroundStyle(Neon.cyan)
-                    TextField("", text: $filter, prompt: Text("filter…").foregroundStyle(Neon.faint)).font(.mono(14)).foregroundStyle(Neon.text)
+                    Image(systemName: "line.3.horizontal.decrease").font(.system(size: 14)).foregroundStyle(Ink.muted)
+                    TextField("", text: $filter, prompt: Text("Filter").foregroundStyle(Ink.faint)).font(.read(15)).foregroundStyle(Ink.text)
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
                 }
-                .padding(.vertical, 10).overlay(alignment: .bottom) { Rectangle().fill(Neon.hairStrong).frame(height: 1) }
+                .padding(.vertical, 10).padding(.horizontal, 12)
+                .background(Ink.plate, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.top, 12)
                 .submitLabel(.search)
                 if !vault.loaded {
-                    ProgressView().tint(Neon.cyan).frame(maxWidth: .infinity).padding(40)
+                    ProgressView().tint(Ink.accent).frame(maxWidth: .infinity).padding(40)
                 } else if !filter.isEmpty {
-                    group("Best matches", Neon.cyan, vault.search(filter).filter { !hidden.contains($0.kind) })
+                    group("Best matches", vault.search(filter).filter { !hidden.contains($0.kind) })
                 } else if vault.notes.isEmpty {
-                    Text("No memories yet. Tap + to begin.").font(.mono(12)).foregroundStyle(Neon.muted).padding(40).frame(maxWidth: .infinity)
+                    Text("No memories yet. Tap + to begin.").font(.read(14)).foregroundStyle(Ink.muted).padding(40).frame(maxWidth: .infinity)
                 } else {
                     let notes = vault.notes.filter { !hidden.contains($0.kind) }
-                    group("Pinned", Neon.cyan, vault.pinnedNotes.filter { !hidden.contains($0.kind) })
+                    group("Pinned", vault.pinnedNotes.filter { !hidden.contains($0.kind) })
                     dueGroup(vault.due().filter { !hidden.contains($0.note.kind) })
-                    group("Recently touched", Neon.yellow, Array(notes.prefix(4)))
+                    group("Recently touched", Array(notes.prefix(4)))
                     let byKind = Dictionary(grouping: notes, by: \.kind)
                     ForEach(byKind.keys.sorted { byKind[$0]!.count > byKind[$1]!.count }) { k in
-                        group(k.plural, k.color, byKind[k]!.sorted { $0.title.lowercased() < $1.title.lowercased() })
+                        group(k.plural, byKind[k]!.sorted { $0.title.lowercased() < $1.title.lowercased() })
                     }
                     let health = vault.health
                     // Leave-alone keys go in the vault's shared state file, so the Mac stops listing them too.
-                    group("Not linked to anything", Neon.magenta, health.unlinked.filter { !hidden.contains($0.kind) }, leave: ("Leave alone", { "orphan:\($0.id)" }))
-                    group("Same title, same type", Neon.magenta, health.sameTitle.filter { !hidden.contains($0.kind) }, leave: ("Not the same", { Vault.twinKey($0.id) }))
+                    group("Not linked to anything", health.unlinked.filter { !hidden.contains($0.kind) }, leave: ("Leave alone", { "orphan:\($0.id)" }))
+                    group("Same title, same type", health.sameTitle.filter { !hidden.contains($0.kind) }, leave: ("Not the same", { Vault.twinKey($0.id) }))
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 200)
@@ -675,41 +676,36 @@ struct LibraryView: View {
     private var vaultRow: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Spark(color: vault.inCloud ? Neon.cyan : Neon.yellow, size: 9)
                 VStack(alignment: .leading, spacing: 2) {
                     Eyebrow(text: "Vault")
                     Text(vault.inCloud ? "iCloud Drive / \(vault.root?.lastPathComponent ?? "")" : "On this phone only")
-                        .font(.display(15, .bold)).foregroundStyle(Neon.text)
+                        .font(.display(15, .bold)).foregroundStyle(Ink.text)
                 }
                 Spacer()
-                Button(vault.inCloud ? "CHANGE" : "CONNECT") { picking = true }
-                    .font(.display(12, .bold)).tracking(1.6).foregroundStyle(vault.inCloud ? Neon.muted : Color(hex: 0x0A0A00))
-                    .padding(.horizontal, 12).frame(height: 30)
-                    .background(vault.inCloud ? Color.clear : Neon.yellow, in: Chamfer(cut: 6))
+                Button(vault.inCloud ? "Change" : "Connect") { picking = true }
+                    .font(.read(15, .semibold)).foregroundStyle(Ink.accent).frame(minHeight: 44)
                     .buttonStyle(PressStyle())
             }
             if !vault.inCloud {
                 Text("Pick the Memory Atlas folder in iCloud Drive to share memories with your Mac, Claude and Codex.")
-                    .font(.read(13)).foregroundStyle(Neon.muted)
+                    .font(.read(13)).foregroundStyle(Ink.muted)
             }
-            if let pickError { Text(pickError).font(.mono(11)).foregroundStyle(Neon.magenta) }
+            if let pickError { Text(pickError).font(.read(13)).foregroundStyle(Ink.hot) }
         }
-        .padding(12).background(Neon.cyan.opacity(0.04))
-        .overlay(alignment: .leading) { Rectangle().fill(vault.inCloud ? Neon.cyan : Neon.yellow).frame(width: 2) }
+        .padding(.horizontal, 14).padding(.vertical, 8).background(Ink.plate, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .padding(.top, 14)
     }
 
-    private func header(_ title: String, _ c: Color, _ count: Int) -> some View {
+    private func header(_ title: String, _ count: Int) -> some View {
         HStack(spacing: 10) {
-            Spark(color: c, size: 9)
-            Text(title.uppercased()).font(.mono(11)).tracking(2).foregroundStyle(c)
-            Text("\(count)").font(.mono(11)).foregroundStyle(Neon.faint)
-            Rectangle().fill(LinearGradient(colors: [c.opacity(0.4), .clear], startPoint: .leading, endPoint: .trailing)).frame(height: 1)
+            Text(title).font(.read(15, .semibold)).foregroundStyle(Ink.muted)
+            Text("\(count)").font(.read(15)).foregroundStyle(Ink.faint)
+            Spacer()
         }
-        .padding(.top, 26).padding(.bottom, 8)
+        .padding(.top, 32).padding(.bottom, 4)
     }
 
-    @ViewBuilder private func group(_ title: String, _ c: Color, _ notes: [Note], leave: (label: String, key: (Note) -> String)? = nil) -> some View {
+    @ViewBuilder private func group(_ title: String, _ notes: [Note], leave: (label: String, key: (Note) -> String)? = nil) -> some View {
         if !notes.isEmpty {
             Section {
                 // A note can sit in two groups (recent and its type), so each row is keyed by group too.
@@ -723,7 +719,7 @@ struct LibraryView: View {
                             }
                         }
                 }
-            } header: { header(title, c, notes.count) }
+            } header: { header(title, notes.count) }
         }
     }
 
@@ -737,14 +733,14 @@ struct LibraryView: View {
                         Button {
                             do { _ = try vault.toggleTask(t.note, line: t.line); haptic(.success) } catch { toast(error.localizedDescription) }
                         } label: {
-                            Rectangle().stroke(t.group == .overdue ? Neon.magenta : Neon.hairStrong, lineWidth: 1).frame(width: 14, height: 14)
+                            Image(systemName: "circle").font(.system(size: 17)).foregroundStyle(t.group == .overdue ? Ink.hot : Ink.faint)
                                 .frame(width: 40, height: 40).contentShape(Rectangle())
                         }
                         .buttonStyle(PressStyle()).accessibilityLabel("Done: \(t.text)")
                         Button { open(t.note.id) } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(MarkdownView.inline(t.text)).font(.read(14.5)).foregroundStyle(Neon.prose).multilineTextAlignment(.leading)
-                                Text(t.label.uppercased()).font(.mono(10)).tracking(0.6).foregroundStyle(t.group == .overdue ? Neon.magenta : Neon.faint).lineLimit(1)
+                                Text(MarkdownView.inline(t.text)).font(.read(14.5)).foregroundStyle(Ink.prose).multilineTextAlignment(.leading)
+                                Text(t.label).font(.read(13)).foregroundStyle(t.group == .overdue ? Ink.hot : Ink.faint).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 9).contentShape(Rectangle())
                         }
@@ -753,12 +749,12 @@ struct LibraryView: View {
                 }
                 if tasks.count > 8 {
                     Button { allDue.toggle() } label: {
-                        Text(allDue ? "SHOW FEWER" : "SHOW ALL \(tasks.count)").font(.mono(11)).tracking(1).foregroundStyle(Neon.cyan)
+                        Text(allDue ? "Show fewer" : "Show all \(tasks.count)").font(.read(13)).foregroundStyle(Ink.accent)
                             .frame(minHeight: 44).padding(.leading, 44).contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
                 }
-            } header: { header("Due", Neon.magenta, tasks.count) }
+            } header: { header("Due", tasks.count) }
         }
     }
 }
@@ -768,13 +764,12 @@ struct NoteCard: View {
     var meta: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(note.title).font(.display(17, .bold)).foregroundStyle(Neon.text).multilineTextAlignment(.leading)
-            if !note.excerpt.isEmpty { Text(note.excerpt).font(.read(13)).foregroundStyle(Neon.muted).lineLimit(2).multilineTextAlignment(.leading) }
-            Text(meta ?? "\(note.kind.single.uppercased()) · \(ago(note.modified))").font(.mono(10)).tracking(0.6).foregroundStyle(Neon.faint)
+            Text(note.title).font(.display(17, .bold)).foregroundStyle(Ink.text).multilineTextAlignment(.leading)
+            if !note.excerpt.isEmpty { Text(note.excerpt).font(.read(13)).foregroundStyle(Ink.muted).lineLimit(2).multilineTextAlignment(.leading) }
+            Text(meta ?? "\(note.kind.single) · \(ago(note.modified))").font(.read(13)).foregroundStyle(Ink.faint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 11).padding(.leading, 16).padding(.trailing, 8)
-        .overlay(alignment: .topLeading) { Rectangle().fill(note.kind.color).frame(width: 2, height: 18).shadow(color: note.kind.color, radius: 4).padding(.top, 13) }
+        .padding(.vertical, 12)
         .contentShape(Rectangle())
     }
 }
@@ -788,17 +783,16 @@ struct TrashView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Eyebrow(text: "Vault trash")
-                Text("DELETED").font(.display(30, .bold)).tracking(1).foregroundStyle(Neon.text).padding(.top, 2)
+                Text("Trash").font(.read(28, .semibold)).foregroundStyle(Ink.text).padding(.top, 8)
                 Text("Deleted memories wait here as files. Put one back and it returns with its links.")
-                    .font(.read(13)).foregroundStyle(Neon.muted).padding(.top, 6).padding(.bottom, 14)
+                    .font(.read(13)).foregroundStyle(Ink.muted).padding(.top, 6).padding(.bottom, 14)
                 if vault.trash.isEmpty {
-                    Text("The trash is empty.").font(.mono(12)).foregroundStyle(Neon.muted).padding(40).frame(maxWidth: .infinity)
+                    Text("The trash is empty.").font(.read(14)).foregroundStyle(Ink.muted).padding(40).frame(maxWidth: .infinity)
                 }
                 ForEach(vault.trash, id: \.url) { n in
                     VStack(alignment: .leading, spacing: 6) {
-                        NoteCard(note: n, meta: "\(n.kind.single.uppercased()) · deleted \(ago(n.modified))")
-                        NeonButton(title: "↶ Put back") {
+                        NoteCard(note: n, meta: "\(n.kind.single) · deleted \(ago(n.modified))")
+                        TextButton(title: "↶ Put back") {
                             do { let r = try vault.restore(n); toast("Put back “\(r.title)”.", nil, nil) }
                             catch { toast(error.localizedDescription, nil, nil) }
                         }
@@ -823,7 +817,7 @@ extension View {
         toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                Button("Done", action: dismissKeyboard).font(.display(16, .bold)).tint(Neon.cyan).accessibilityLabel("Hide keyboard")
+                Button("Done", action: dismissKeyboard).font(.display(16, .bold)).tint(Ink.accent).accessibilityLabel("Hide keyboard")
             }
         }
     }

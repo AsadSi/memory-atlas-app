@@ -1,20 +1,19 @@
 import SwiftUI
 
-/// Night City, read slowly — the same palette and type as the Mac app (static/styles.css).
-/// cyan = interactive · magenta = focus/selection · yellow = primary action.
-enum Neon {
-    static let cyan = Color(hex: 0x00F0FF)
-    static let magenta = Color(hex: 0xFF2A6D)
-    static let yellow = Color(hex: 0xFCEE0A)
-    static let text = Color(hex: 0xE4F6FF)
-    static let muted = Color(hex: 0x6F8597)
-    static let faint = Color(hex: 0x3A4A5A)
-    static let prose = Color(hex: 0xC2D0DB)
-    static let plate = Color(red: 4 / 255, green: 6 / 255, blue: 12 / 255).opacity(0.94)
-    static let hair = cyan.opacity(0.16)
-    static let hairStrong = cyan.opacity(0.38)
-    static let edge = Color(hex: 0x7D93BD)
-    static let label = Color(hex: 0xA6BCCB)
+/// Quiet graphite: near-black, one soft accent, type and space instead of lines. Same tokens as the Mac app (static/styles.css).
+enum Ink {
+    static let accent = Color(hex: 0x8AB4FF)
+    /// Warnings and the selected star.
+    static let hot = Color(hex: 0xFF6B81)
+    static let text = Color(hex: 0xF2F2F4)
+    static let muted = Color(hex: 0x8E8E96)
+    static let faint = Color(hex: 0x5A5A62)
+    static let prose = Color(hex: 0xD4D4D8)
+    /// The one surface: search, fields, chips.
+    static let plate = Color(hex: 0x161618).opacity(0.94)
+    static let raised = Color(hex: 0x26262A)
+    static let edge = Color(hex: 0x5A6378)
+    static let label = Color(hex: 0xA1A1AA)
 
     // Emil Kowalski's curves, as in the web app's tokens.
     static let easeOut = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.25)
@@ -48,8 +47,8 @@ enum Kind: String, CaseIterable, Identifiable, Codable {
     var color: Color { Color(hex: hex) }
     var hex: UInt32 {
         switch self {
-        case .memory: 0x00F0FF; case .history: 0x7B61FF; case .personal: 0xFF2A6D; case .rule: 0xFCEE0A
-        case .playbook: 0x39FF88; case .document: 0xFF9F1C; case .note: 0x8AA2B8
+        case .memory: 0x8AB4FF; case .history: 0xB4A0F0; case .personal: 0xF2A0B5; case .rule: 0xE6D08A
+        case .playbook: 0x8ED8B0; case .document: 0xF0B07A; case .note: 0xA1A1AA
         }
     }
     /// Kinds a person writes; history and documents arrive from elsewhere.
@@ -68,13 +67,12 @@ extension Color {
 }
 
 extension Font {
-    static func display(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        .custom(weight == .bold ? "Rajdhani-Bold" : weight == .medium ? "Rajdhani-Medium" : "Rajdhani-SemiBold", size: size)
-    }
-    static func mono(_ size: CGFloat) -> Font { .custom("ShareTechMono-Regular", size: size) }
+    /// One family, Switzer. `display` and `mono` are the old names, kept so call sites read the same.
     static func read(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .custom(weight == .semibold ? "Switzer-Semibold" : weight == .medium ? "Switzer-Medium" : "Switzer-Regular", size: size)
+        .custom(weight == .semibold || weight == .bold ? "Switzer-Semibold" : weight == .medium ? "Switzer-Medium" : "Switzer-Regular", size: size)
     }
+    static func display(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font { read(size, weight) }
+    static func mono(_ size: CGFloat) -> Font { read(size) }
 }
 
 /// Four-point star with its sides pulled in toward the centre — the shape of every star and marker.
@@ -94,37 +92,21 @@ struct Sparkle: Shape {
     }
 }
 
-/// A glowing sparkle marker, as used beside kinds, links and results.
+/// A small dot in a kind's colour, beside kinds and results.
 struct Spark: View {
     var color: Color
     var size: CGFloat = 9
     var body: some View {
-        Sparkle().fill(color).frame(width: size, height: size).shadow(color: color, radius: 3)
+        Circle().fill(color).frame(width: size * 0.7, height: size * 0.7)
     }
 }
 
-/// Corners cut instead of rounded — the web app's `clip-path` chamfer.
-struct Chamfer: Shape {
-    var cut: CGFloat = 8
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.minX + cut, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - cut))
-        p.addLine(to: CGPoint(x: r.maxX - cut, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
-        p.addLine(to: CGPoint(x: r.minX, y: r.minY + cut))
-        p.closeSubpath()
-        return p
-    }
-}
-
-/// Small uppercase mono label used for section heads.
+/// Small section label.
 struct Eyebrow: View {
     var text: String
-    var color: Color = Neon.muted
+    var color: Color = Ink.muted
     var body: some View {
-        Text(text.uppercased()).font(.mono(10)).tracking(1.4).foregroundStyle(color)
+        Text(text).font(.read(13, .medium)).foregroundStyle(color)
     }
 }
 
@@ -137,19 +119,87 @@ struct PressStyle: ButtonStyle {
     }
 }
 
-/// The yellow primary button and its quieter cyan sibling.
-struct NeonButton: View {
+/// A sideways swipe: the page follows the finger, and a long or quick enough swipe runs that side's action.
+/// A side with nowhere to go only gives a little, so the swipe still feels answered.
+struct Swipe: ViewModifier {
+    var left: (() -> Void)?
+    var right: (() -> Void)?
+    /// How far the page moves per point of finger: 1 for going back, less when the swipe changes tabs.
+    var follow: CGFloat = 1
+    @State private var dx: CGFloat = 0
+    /// While a swipe runs the page's buttons are off, so lifting the finger over a card doesn't open it.
+    @State private var swiping = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(swiping)
+            .offset(x: reduceMotion ? 0 : dx)
+            .gesture(SidePan(
+                changed: { t in swiping = true; dx = (t > 0 ? right : left) == nil ? t / 8 : t * follow },
+                ended: { t, v in
+                    // Far enough or flicked; flicking back the other way cancels.
+                    let heading = abs(v) > 200 ? v : t
+                    let action = (abs(t) > 80 || abs(v) > 600) && heading * t > 0 ? (t > 0 ? right : left) : nil
+                    if action != nil { haptic(.selection) }
+                    withAnimation(Ink.easeOut) { dx = 0; action?() }
+                    // After the lift has reached the buttons, not before.
+                    Task { swiping = false }
+                }))
+    }
+}
+
+/// A UIKit pan that only starts when the finger moves sideways, so pages still scroll up and down.
+/// Once it starts it cancels the touch underneath: a swipe across a card never opens it.
+struct SidePan: UIGestureRecognizerRepresentable {
+    var changed: (CGFloat) -> Void
+    var ended: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        let t = pan.translation(in: pan.view).x
+        switch pan.state {
+        case .changed: changed(t)
+        case .ended: ended(t, pan.velocity(in: pan.view).x)
+        case .cancelled, .failed: ended(0, 0)
+        default: break
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let pan = g as? UIPanGestureRecognizer else { return false }
+            let v = pan.velocity(in: pan.view)
+            return abs(v.x) > abs(v.y) * 1.5
+        }
+        // Alongside the scroll view and the sheet's own drag, which only ever move up and down.
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+}
+
+extension View {
+    func swipe(left: (() -> Void)? = nil, right: (() -> Void)? = nil, follow: CGFloat = 1) -> some View {
+        modifier(Swipe(left: left, right: right, follow: follow))
+    }
+}
+
+/// A plain text button: the accent for the main action, grey for the rest.
+struct TextButton: View {
     var title: String
     var primary = false
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title.uppercased())
-                .font(.display(13, .bold)).tracking(1.6)
-                .foregroundStyle(primary ? Color(hex: 0x0A0A00) : Neon.cyan)
-                .padding(.horizontal, 16).frame(height: 34)
-                .background(primary ? Neon.yellow : Neon.cyan.opacity(0.08), in: Chamfer(cut: 7))
-                .shadow(color: primary ? Neon.yellow.opacity(0.35) : .clear, radius: 10)
+            Text(title).font(.read(16, primary ? .semibold : .regular))
+                .foregroundStyle(primary ? Ink.accent : Ink.muted)
+                .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
     }

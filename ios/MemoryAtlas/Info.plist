@@ -24,10 +24,6 @@
 	<false/>
 	<key>UIAppFonts</key>
 	<array>
-		<string>rajdhani-500.ttf</string>
-		<string>rajdhani-600.ttf</string>
-		<string>rajdhani-700.ttf</string>
-		<string>sharetechmono-400.ttf</string>
 		<string>switzer-400.ttf</string>
 		<string>switzer-500.ttf</string>
 		<string>switzer-600.ttf</string>

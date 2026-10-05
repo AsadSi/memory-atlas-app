@@ -265,7 +265,7 @@ final class Sky {
             let px = ((s.x * size.width * 0.6 - cam.x * s.z * 0.25).truncatingRemainder(dividingBy: w) + w * 1.5).truncatingRemainder(dividingBy: w) - size.width * 0.1
             let py = ((s.y * size.height * 0.6 - cam.y * s.z * 0.25).truncatingRemainder(dividingBy: h) + h * 1.5).truncatingRemainder(dividingBy: h) - size.height * 0.1
             ctx.opacity = 0.1 + 0.4 * s.z * (reduced ? 1 : 0.75 + 0.25 * sin(t * 0.6 + s.p))
-            ctx.fill(Path(CGRect(x: px, y: py, width: s.s, height: s.s)), with: .color(s.p < 1 ? Neon.magenta : Color(hex: 0x9FEFFF)))
+            ctx.fill(Path(CGRect(x: px, y: py, width: s.s, height: s.s)), with: .color(s.p < 1 ? Ink.hot : Color(hex: 0x9FEFFF)))
         }
         ctx.opacity = 1
 
@@ -277,7 +277,7 @@ final class Sky {
             let pa = toScreen(stars[a].x, stars[a].y), pb = toScreen(stars[b].x, stars[b].y)
             var line = Path(); line.move(to: pa); line.addLine(to: pb)
             ctx.opacity = v * (hot ? 0.75 : focus != nil ? 0.05 : 0.16)
-            ctx.stroke(line, with: .color(hot ? stars[lead!].kind.color : Neon.edge), style: StrokeStyle(lineWidth: (hot ? 1.3 : 0.8) * sqrt(k), lineCap: .round))
+            ctx.stroke(line, with: .color(hot ? stars[lead!].kind.color : Ink.edge), style: StrokeStyle(lineWidth: (hot ? 1.3 : 0.8) * sqrt(k), lineCap: .round))
             if hot, !reduced {
                 let from = a == lead ? pa : pb, to = a == lead ? pb : pa
                 let p = (t * 0.45 + Double((stars[a].deg * 7 + stars[b].deg * 3) % 10) / 10).truncatingRemainder(dividingBy: 1)
@@ -308,7 +308,7 @@ final class Sky {
             if k > 0.45 {
                 let top = toScreen(sorted.map { stars[$0].x }.reduce(0, +) / Double(sorted.count), sorted.map { stars[$0].y }.min() ?? 0)
                 ctx.opacity = 0.75 * v * (focus == nil ? 1 : 0.3)
-                ctx.draw(ctx.resolve(Text(name.uppercased()).font(.mono(9)).foregroundColor(Kind.personal.color)), at: CGPoint(x: top.x, y: top.y - 22), anchor: .bottom)
+                ctx.draw(ctx.resolve(Text(name).font(.read(11, .medium)).foregroundColor(Kind.personal.color)), at: CGPoint(x: top.x, y: top.y - 22), anchor: .bottom)
             }
         }
 
@@ -361,9 +361,9 @@ final class Sky {
         }
         ctx.opacity = e
         var glow = ctx
-        glow.addFilter(.shadow(color: Neon.magenta, radius: 4))
-        glow.stroke(path, with: .color(Neon.magenta), lineWidth: 1.4)
-        ctx.draw(Text("LOCK \(stars[i].nb)↔").font(.mono(9)).foregroundColor(Neon.magenta), at: CGPoint(x: p.x + s + 3, y: p.y - s), anchor: .bottomLeading)
+        glow.addFilter(.shadow(color: Ink.hot, radius: 4))
+        glow.stroke(path, with: .color(Ink.hot), lineWidth: 1.4)
+        ctx.draw(Text("\(stars[i].nb) links").font(.read(10)).foregroundColor(Ink.hot), at: CGPoint(x: p.x + s + 3, y: p.y - s), anchor: .bottomLeading)
     }
 
     private func drawNebulae(_ ctx: inout GraphicsContext) {
@@ -398,7 +398,7 @@ final class Sky {
             guard want || s.la > 0.02 else { continue }
             let p = toScreen(s.x, s.y), y = p.y + s.r * s.grow * k + 5
             let title = s.title.count > 26 ? String(s.title.prefix(24)) + "…" : s.title
-            let color: Color = i == lead ? .white : focus != nil ? s.kind.color : Neon.label
+            let color: Color = i == lead ? .white : focus != nil ? s.kind.color : Ink.label
             let text = ctx.resolve(Text(title).font(.display(big ? 12 : 10)).foregroundColor(color))
             if want {
                 let m = text.measure(in: CGSize(width: 400, height: 40))

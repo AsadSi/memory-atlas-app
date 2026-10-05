@@ -1,8 +1,8 @@
 'use strict'
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)]
-const KINDS={memory:['Memories','#00f0ff'],history:['History','#7b61ff'],personal:['Personal notes','#ff2a6d'],rule:['Rules','#fcee0a'],playbook:['Playbooks','#39ff88'],document:['Documents','#ff9f1c'],note:['Notes','#8aa2b8']}
+const KINDS={memory:['Memories','#8ab4ff'],history:['History','#b4a0f0'],personal:['Personal notes','#ff6b81'],rule:['Rules','#e6d08a'],playbook:['Playbooks','#8ed8b0'],document:['Documents','#f0b07a'],note:['Notes','#a1a1aa']}
 const ONE={memory:'Memory',history:'History',personal:'Personal note',rule:'Rule',playbook:'Playbook',document:'Document',note:'Note'},one=k=>ONE[k]||k
-const AGENTS={claude:'#ff9f1c',codex:'#fcee0a',you:'#e4f6ff'},agentColor=a=>AGENTS[a]||'#e4f6ff'
+const AGENTS={claude:'#f0b07a',codex:'#e6d08a',you:'#f2f2f4'},agentColor=a=>AGENTS[a]||'#f2f2f4'
 const kindName=k=>KINDS[k]?.[0]||k, color=k=>(KINDS[k]||KINDS.note)[1]
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 const esc=(s='')=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
@@ -106,7 +106,7 @@ function draw(t,dt){
   ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)
   drawNebulae()
   for(const s of stars){const px=((s.x*W*.6-S.cam.x*s.z*.25)%(W*1.2)+W*1.8)%(W*1.2)-W*.1,py=((s.y*H*.6-S.cam.y*s.z*.25)%(H*1.2)+H*1.8)%(H*1.2)-H*.1
-    ctx.globalAlpha=.1+.4*s.z*(reduced?1:.75+.25*Math.sin(t*.0006+s.p));ctx.fillStyle=s.p<1?'#ff2a6d':'#9fefff';ctx.fillRect(px,py,s.s,s.s)}
+    ctx.globalAlpha=.1+.4*s.z*(reduced?1:.75+.25*Math.sin(t*.0006+s.p));ctx.fillStyle=s.p<1?'#ff6b81':'#c8d4ff';ctx.fillRect(px,py,s.s,s.s)}
   ctx.globalAlpha=1
   const focus=focusSet(),k=S.cam.k
   for(const n of S.nodes){n.vis=approach(n.vis,visible(n)?1:0,dt,120);n.f=approach(n.f,!focus||focus.has(n)?1:.14,dt,90);n.grow=approach(n.grow,n===S.hover||n===S.selected||n===S.spot?1.45:1,dt,70)}
@@ -115,7 +115,7 @@ function draw(t,dt){
   ctx.lineCap='round'
   for(const e of S.edges){const v=Math.min(e.a.vis,e.b.vis);if(v<.01)continue
     const hot=focus&&focus.has(e.a)&&focus.has(e.b)&&(e.a===(S.hover||S.selected)||e.b===(S.hover||S.selected))
-    ctx.globalAlpha=v*(hot?.75:focus?.05:.16);ctx.strokeStyle=hot?color((S.hover||S.selected).kind):'#7d93bd';ctx.lineWidth=(hot?1.3:.8)/Math.sqrt(k)
+    ctx.globalAlpha=v*(hot?.75:focus?.05:.16);ctx.strokeStyle=hot?color((S.hover||S.selected).kind):'#5a6378';ctx.lineWidth=(hot?1.3:.8)/Math.sqrt(k)
     ctx.beginPath();ctx.moveTo(e.a.x,e.a.y);ctx.lineTo(e.b.x,e.b.y);ctx.stroke()
     if(hot&&!reduced){const from=(S.hover||S.selected)===e.a?e.a:e.b,to=from===e.a?e.b:e.a,p=(t*.00045+((e.a.deg*7+e.b.deg*3)%10)/10)%1
       ctx.globalAlpha=v*Math.sin(p*Math.PI);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(from.x+(to.x-from.x)*p,from.y+(to.y-from.y)*p,1.6/Math.sqrt(k),0,7);ctx.fill()}}
@@ -146,8 +146,8 @@ function draw(t,dt){
       for(const off of [0,.33,.66]){const q=(p*1.5+off)%1;ctx.globalAlpha=(1-p)*(1-q);ctx.beginPath();ctx.arc(n.x,n.y,r+easeOut(q)*38/k,0,7);ctx.stroke()};busy=true}}
     if(n.ripple){const p=(t-n.ripple)/700;if(p>=1)n.ripple=0;else{ctx.globalAlpha=(1-p)*.8;ctx.strokeStyle=c;ctx.lineWidth=1.5/k;ctx.beginPath();ctx.arc(n.x,n.y,r+easeOut(p)*40/k,0,7);ctx.stroke();busy=true}}}
   ctx.restore()
-  if(k>.45){ctx.font='10px "Share Tech Mono", monospace';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle=color('personal')
-    for(const [c,ns] of Object.entries(constellations())){const [x,y]=toScreen(ns.reduce((a,n)=>a+n.x,0)/ns.length,Math.min(...ns.map(n=>n.y)));ctx.globalAlpha=.75*Math.min(...ns.map(n=>n.vis))*(focus?.3:1);ctx.fillText(c.toUpperCase(),x,y-22)}}
+  if(k>.45){ctx.font='10px Switzer, sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle=color('personal')
+    for(const [c,ns] of Object.entries(constellations())){const [x,y]=toScreen(ns.reduce((a,n)=>a+n.x,0)/ns.length,Math.min(...ns.map(n=>n.y)));ctx.globalAlpha=.75*Math.min(...ns.map(n=>n.vis))*(focus?.3:1);ctx.fillText(c,x,y-22)}}
   drawLabels(focus,dt)
   readout()
   ctx.globalAlpha=1
@@ -156,9 +156,9 @@ function draw(t,dt){
 function reticle(n,r,t,k){
   // Target lock: four brackets close in on the star, then breathe.
   const p=reduced?1:clamp((t-(n.ripple||0))/260,0,1),e=easeOut(p),s=(r+9/k+4)*(1+(1-e)*1.4)+(reduced?0:Math.sin(t*.003)*1.2/k),l=6/k
-  ctx.globalAlpha=e;ctx.strokeStyle='#ff2a6d';ctx.lineWidth=1.4/k;ctx.shadowColor='#ff2a6d';ctx.shadowBlur=8
+  ctx.globalAlpha=e;ctx.strokeStyle='#ff6b81';ctx.lineWidth=1.4/k;ctx.shadowColor='#ff6b81';ctx.shadowBlur=8
   ctx.beginPath();for(const [sx,sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){const x=n.x+sx*s,y=n.y+sy*s;ctx.moveTo(x-sx*l,y);ctx.lineTo(x,y);ctx.lineTo(x,y-sy*l)}ctx.stroke();ctx.shadowBlur=0
-  if(k>.6){ctx.font=`${10/k}px "Share Tech Mono", monospace`;ctx.fillStyle='#ff2a6d';ctx.textAlign='left';ctx.textBaseline='bottom';ctx.fillText(`LOCK ${n.nb}↔`,n.x+s+3/k,n.y-s)}
+  if(k>.6){ctx.font=`${10/k}px Switzer, sans-serif`;ctx.fillStyle='#ff6b81';ctx.textAlign='left';ctx.textBaseline='bottom';ctx.fillText(`${n.nb} links`,n.x+s+3/k,n.y-s)}
 }
 function drawNebulae(){
   const sums={};for(const n of S.nodes){if(n.vis<.05)continue;const s=sums[n.kind]||(sums[n.kind]={x:0,y:0,c:0,v:0});s.x+=n.x;s.y+=n.y;s.c++;s.v+=n.vis}
@@ -176,14 +176,14 @@ function drawLabels(focus,dt){
     const must=!!focus?.has(n),big=must||n.deg>=4,h=big?15:13
     const want=n.vis>.5&&(focus?must:shown<budget&&k*(1+.3*Math.sqrt(n.deg))>=.6)
     let ok=false,x,y,w,label
-    ctx.font=`600 ${big?13:11}px Rajdhani, "Arial Narrow", sans-serif`
+    ctx.font=`500 ${big?13:11}px Switzer, sans-serif`
     if(want){[x,y]=toScreen(n.x,n.y);y+=n.r*n.grow*k+6;label=n.title.length>30?n.title.slice(0,28)+'…':n.title;w=ctx.measureText(label).width+10
       ok=x>-w&&x<W+w&&y>-20&&y<H+20&&!boxes.some(b=>x-w/2<b[2]&&x+w/2>b[0]&&y<b[3]&&y+h>b[1])
       if(ok){boxes.push([x-w/2-18,y-10,x+w/2+18,y+h+10]);if(!must)shown++}}
     n.la=approach(n.la,ok?1:0,dt,ok?110:60)
     if(n.la<.02||!label)continue
     ctx.globalAlpha=n.la*(n===f?1:big?.85:.6)*n.f;ctx.lineWidth=3;ctx.strokeStyle='rgba(5,7,13,.85)';ctx.strokeText(label,x,y)
-    ctx.fillStyle=n===f?'#ffffff':n.kind&&focus?color(n.kind):'#a6bccb';ctx.fillText(label,x,y)}
+    ctx.fillStyle=n===f?'#ffffff':n.kind&&focus?color(n.kind):'#a1a1aa';ctx.fillText(label,x,y)}
 }
 
 let roLast=''
@@ -239,7 +239,7 @@ function hideTip(){tip.classList.remove('show')}
 function renderKinds(){
   // Your own notes come first, then the rest by size.
   const kinds=Object.keys(S.kinds).sort((a,b)=>(b==='personal')-(a==='personal')||S.kinds[b]-S.kinds[a]),solo=kinds.filter(k=>!S.hidden.has(k))
-  $('#kinds').innerHTML=`<button class="kind press ${S.hidden.size?'':'solo'}" data-kind="all" style="--c:#e4f6ff"><span class="idx">00</span><span class="dot"></span><span class="name">Everything</span><b>${S.nodes.length}</b></button>`+
+  $('#kinds').innerHTML=`<button class="kind press ${S.hidden.size?'':'solo'}" data-kind="all" style="--c:#f2f2f4"><span class="idx">00</span><span class="dot"></span><span class="name">Everything</span><b>${S.nodes.length}</b></button>`+
     kinds.map((k,i)=>`<button class="kind press ${S.hidden.has(k)?'off':''} ${S.hidden.size&&solo.length===1&&solo[0]===k?'solo':''}" data-kind="${k}" style="--c:${color(k)}" title="${esc(kindName(k))} · click to show only these · ⇧-click to toggle"><span class="idx">${String(i+1).padStart(2,'0')}</span><span class="dot"></span><span class="name">${esc(kindName(k))}</span><b>${S.kinds[k]}</b></button>`).join('')
   $('#meter').innerHTML=kinds.map(k=>`<i style="--c:${color(k)};flex-grow:${S.hidden.has(k)?0:S.kinds[k]};opacity:${S.hidden.has(k)?0:1}"></i>`).join('')
   const shown=kinds.reduce((a,k)=>a+(S.hidden.has(k)?0:S.kinds[k]),0);$('#visible-count').textContent=`${shown}/${S.nodes.length}`
@@ -280,7 +280,7 @@ function renderDrawer(n){
   $('#trail').innerHTML=S.trail.slice(1).reverse().map(id=>{const x=S.byId.get(id);return x?`<button data-id="${esc(id)}" title="${esc(x.title)}">${esc(x.title)}</button><span class="sep">›</span>`:''}).join('')+`<span class="here">${esc(n.title)}</span>`
   $('#drawer-body').innerHTML=`<div class="swap" style="--c:${c}">
     <div class="d-kind">${esc(one(n.kind))} <span>· ${n.links?.length||0} links</span>${n.kind==='personal'?`<label class="d-coll">in <input id="d-coll" list="collections" value="${esc(n.collection||'')}" placeholder="Unsorted" maxlength="60" spellcheck="false" aria-label="Collection"></label>`:''}</div>
-    <h1 class="d-title ${reduced?'':'glitch'}">${esc(n.title)}</h1>
+    <h1 class="d-title">${esc(n.title)}</h1>
     ${meta.description?`<p class="d-lede">${inline(meta.description)}</p>`:''}
     <div class="d-meta">Updated ${ago(n.updated_at)}${n.written_by?.agent?` by <b style="color:${agentColor(n.written_by.agent)}">${esc(n.written_by.agent==='you'?'you':n.written_by.agent[0].toUpperCase()+n.written_by.agent.slice(1))}</b>`:''}${n.source?' · '+esc(n.source):''}</div>
     ${links.length?`<div class="label">Linked</div><div class="d-links">${links.map(l=>`<button class="chip press" data-id="${esc(l.id)}" style="--c:${color(l.kind)}" title="${esc(kindName(l.kind))}"><i></i><span>${esc(l.title)}</span></button>`).join('')}</div>`:''}
@@ -360,7 +360,7 @@ function task(x,base){const m=x.t.match(/^\[( |x)\]\s*/i);if(!m)return inline(x.
 
 /* ---------- Pinned + Today (left HUD) ---------- */
 async function renderPins(){let rows;try{rows=await api('/api/pins')}catch{return}
-  $('#pins').innerHTML=`<div class="label"><span>Pinned</span><button class="press" id="open-daily" title="Open today's daily note">Daily ›</button></div>`+(rows.length?rows.map(n=>`<button class="pin-row press" data-id="${esc(n.id)}" style="--c:${color(n.kind)}"><i></i><span>${esc(n.title)}</span></button>`).join(''):'<div class="feed-empty">Pin a memory from its ★ button.</div>')}
+  $('#pins').innerHTML=`<div class="label"><span>Pinned</span><button class="press" id="open-daily" title="Open today's daily note">Today</button></div>`+(rows.length?rows.map(n=>`<button class="pin-row press" data-id="${esc(n.id)}" style="--c:${color(n.kind)}"><i></i><span>${esc(n.title)}</span></button>`).join(''):'<div class="feed-empty">Pin a memory from its ★ button.</div>')}
 async function renderToday(){let rows;try{rows=await api('/api/today')}catch{return}
   const label={overdue:'Overdue',today:'Today',week:'This week',top:'Priority'}
   $('#today').innerHTML=`<div class="label"><span>Due</span><span>${rows.length||''}</span></div>`+(rows.length?rows.slice(0,8).map(t=>`<div class="today-row g-${t.group}"><input type="checkbox" data-today="${esc(t.id)}" data-line="${t.line}" aria-label="Done"><button class="press" data-id="${esc(t.id)}" title="${esc(t.title)}"><span>${esc(t.text)}</span><small>${label[t.group]}${t.due?' · '+t.due.slice(5):''} · ${esc(t.title)}</small></button></div>`).join(''):'<div class="feed-empty">Nothing due. Add <code>due:2026-10-10</code> to a task.</div>')}
@@ -386,15 +386,15 @@ cin.addEventListener('keydown',async e=>{if(e.key!=='Enter'||e.shiftKey||e.isCom
     toast(n.collection?`Saved to ${n.collection}.`:'Saved. It is in Unsorted for now.',{action:'Open',run:()=>select(n.id)});await load()}catch(err){toast(err.message)}})
 
 /* ---------- Sheet: notes, library, changes ---------- */
-const sheet=$('#sheet'),thumb=$('.tab-thumb'),scrolls={}
+const sheet=$('#sheet'),scrolls={}
 function setView(v){if(S.view!=='atlas')scrolls[S.view]=$('#sheet-body').scrollTop;if(v!==S.view)$('#library-filter').value='';S.view=v
-  $$('[role=tab]').forEach(b=>{const on=b.dataset.view===v;b.setAttribute('aria-selected',on);if(on)thumb.style.transform=`translateX(${b.offsetLeft}px)`})
+  $$('[role=tab]').forEach(b=>{const on=b.dataset.view===v;b.setAttribute('aria-selected',on)})
   document.body.classList.toggle('notes-view',v==='notes')
   const open=v!=='atlas';sheet.classList.toggle('open',open);sheet.setAttribute('aria-hidden',!open);document.body.classList.toggle('sheet-open',open)
   if(!open)return wake()
   $('#sheet-label').textContent=({notes:'Your notes',library:'Library',activity:'Change log',health:'Maintenance'})[v]
   $('#sheet-title').textContent=({notes:'Notes',library:'Everything you know',activity:'Recent changes',health:'Memory health'})[v]
-  $('#library-filter').classList.toggle('hidden',v!=='library'&&v!=='notes');$('#library-filter').placeholder=v==='notes'?'> search notes or a collection':'> filter…'
+  $('#library-filter').classList.toggle('hidden',v!=='library'&&v!=='notes');$('#library-filter').placeholder=v==='notes'?'Search notes or a collection':'Filter'
   $('#undo').classList.toggle('hidden',v!=='activity');$('#new-memory').classList.toggle('hidden',v!=='library')
   Promise.resolve(v==='notes'?renderNotes():v==='library'?renderLibrary():v==='activity'?renderActivity():renderHealth()).then(()=>{if(S.view===v)$('#sheet-body').scrollTop=scrolls[v]||0})}
 $$('[role=tab]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)))
@@ -406,16 +406,16 @@ sheet.addEventListener('click',async e=>{const t=e.target.closest('[data-restore
   const so=e.target.closest('[data-sort]');if(so){so.disabled=true;try{const r=await post('/api/sort',{});toast(r.sorted?`Sorted ${r.sorted} note${r.sorted===1?'':'s'}.`:'Nothing else fits a collection yet.');await load()}catch(err){toast(err.message);so.disabled=false}return}
   const h=e.target.closest('[data-act]');if(h)return healthAct(h);const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)})
 
-const card=(n,i,_all,meta)=>`<button class="card reveal" data-id="${esc(n.id)}" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${meta===''?'':esc((meta||one(n.kind)).toUpperCase())+' · '}${ago(n.updated_at)}</span></button>`
+const card=(n,i,_all,meta)=>`<button class="card reveal" data-id="${esc(n.id)}" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${meta===''?'':esc(meta||one(n.kind))+' · '}${ago(n.updated_at)}</span></button>`
 const group=(k,label,items,c)=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b></div><div class="cards">${items.map(card).join('')}</div>`
 let filterTimer
 async function renderLibrary(){
   const q=$('#library-filter').value.trim(),body=$('#sheet-body')
   if(q){let r;try{r=await api('/api/notes?'+new URLSearchParams({q}))}catch(e){return toast(e.message)}
     if($('#library-filter').value.trim()!==q)return
-    body.innerHTML=r.length?group('q',`Best matches for “${q}”`,r,'#00f0ff'):'<div class="empty">Nothing matches that yet.</div>';return}
+    body.innerHTML=r.length?group('q',`Best matches for “${q}”`,r,'#8ab4ff'):'<div class="empty">Nothing matches that yet.</div>';return}
   const by={};for(const n of S.notes)(by[n.kind]=by[n.kind]||[]).push(n)
-  body.innerHTML=(S.notes.length?group('recent','Recently touched',S.notes.slice(0,4),'#fcee0a'):'<div class="empty">No memories yet. Create one to begin.</div>')+
+  body.innerHTML=(S.notes.length?group('recent','Recently touched',S.notes.slice(0,4),'#e6d08a'):'<div class="empty">No memories yet. Create one to begin.</div>')+
     Object.keys(by).sort((a,b)=>by[b].length-by[a].length).map(k=>group(k,kindName(k),by[k],color(k))).join('')}
 $('#library-filter').addEventListener('input',()=>{clearTimeout(filterTimer);filterTimer=setTimeout(S.view==='notes'?renderNotes:renderLibrary,140)})
 $('#new-memory').addEventListener('click',()=>openEditor())
@@ -423,7 +423,7 @@ $('#new-memory').addEventListener('click',()=>openEditor())
 /* ---------- Notes: your own notes, sorted into collections ---------- */
 // Inside one collection the cards don't repeat its name; elsewhere they say where each note is.
 const notesGroup=(label,items,c=color('personal'),extra='',inside=false)=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b>${extra}</div><div class="cards">${items.map((n,i)=>card(n,i,0,inside?'':n.collection||'Unsorted')).join('')}</div>`
-const collCard=([name,items],i)=>`<button class="card coll reveal" data-coll="${esc(name)}" style="--c:${color('personal')};--i:${Math.min(i,24)}"><span class="c-title">${esc(name)}</span><span class="c-ex">${esc(items.slice(0,4).map(n=>n.title).join(' · '))}</span><span class="c-meta">${items.length} NOTE${items.length===1?'':'S'} · ${ago(items[0].updated_at)}</span></button>`
+const collCard=([name,items],i)=>`<button class="card coll reveal" data-coll="${esc(name)}" style="--c:${color('personal')};--i:${Math.min(i,24)}"><span class="c-title">${esc(name)}</span><span class="c-ex">${esc(items.slice(0,4).map(n=>n.title).join(' · '))}</span><span class="c-meta">${items.length} note${items.length===1?'':'s'} · ${ago(items[0].updated_at)}</span></button>`
 async function renderNotes(){
   const q=$('#library-filter').value.trim(),body=$('#sheet-body');let mine
   try{mine=await api('/api/notes?'+new URLSearchParams({kind:'personal',limit:500}))}catch(e){return toast(e.message)}
@@ -434,25 +434,25 @@ async function renderNotes(){
     try{r=await api('/api/notes?'+new URLSearchParams({q,kind:'personal'}))}catch(e){return toast(e.message)}
     if($('#library-filter').value.trim()!==q)return
     const shown=new Set(named.flatMap(c=>by[c].map(n=>n.id))),rest=r.filter(n=>!shown.has(n.id))
-    body.innerHTML=named.map(c=>notesGroup(c,by[c],undefined,'',true)).join('')+(rest.length?notesGroup(named.length?'Other matches':`Best matches for “${q}”`,rest,'#00f0ff'):'')||'<div class="empty">No note or collection matches that.</div>';return}
+    body.innerHTML=named.map(c=>notesGroup(c,by[c],undefined,'',true)).join('')+(rest.length?notesGroup(named.length?'Other matches':`Best matches for “${q}”`,rest,'#8ab4ff'):'')||'<div class="empty">No note or collection matches that.</div>';return}
   if(S.collection){body.innerHTML=`<button class="btn ghost press back" data-coll="">‹ All notes</button>`+notesGroup(S.collection,by[S.collection]||[],undefined,'',true);return}
   const today=new Date().toDateString(),fresh=mine.filter(n=>new Date(n.created_at).toDateString()===today),loose=mine.filter(n=>!n.collection)
   // Today shows its newest row, so a busy day never pushes the collections down; the rest are one click away.
   const more=fresh.length>4?`<button class="press group-act" data-today-all>${S.allToday?'Show fewer':`Show all ${fresh.length} ›`}</button>`:''
   const colls=Object.entries(by).sort((a,b)=>b[1][0].updated_at.localeCompare(a[1][0].updated_at))
-  body.innerHTML=(fresh.length?notesGroup('Today',S.allToday?fresh:fresh.slice(0,4),'#fcee0a',more).replace(/<b>\d+<\/b>/,`<b>${fresh.length}</b>`):'')+
+  body.innerHTML=(fresh.length?notesGroup('Today',S.allToday?fresh:fresh.slice(0,4),'#e6d08a',more).replace(/<b>\d+<\/b>/,`<b>${fresh.length}</b>`):'')+
     (colls.length?`<div class="group-head" style="--c:${color('personal')}"><i></i>Collections <b>${colls.length}</b></div><div class="cards">${colls.map(collCard).join('')}</div>`:'')+
-    (loose.length?notesGroup('Unsorted',loose,'#6f8597','<button class="press group-act" data-sort>Sort these ›</button>'):'')+
+    (loose.length?notesGroup('Unsorted',loose,'#8e8e96','<button class="press group-act" data-sort>Sort</button>'):'')+
     (mine.length?'':'<div class="empty">Nothing here yet. Press ⌥Space or + New note; it finds its own collection.</div>')}
 
 async function renderActivity(){let items,bin;try{[items,bin]=await Promise.all([api('/api/revisions'),api('/api/trash')])}catch(e){return toast(e.message)}
-  $('#sheet-body').innerHTML=(bin.length?`<div class="group-head" style="--c:#ff2a6d"><i></i>Trash <b>${bin.length}</b></div><div class="cards">${bin.map((n,i)=>`<div class="card trashed reveal" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${esc(one(n.kind).toUpperCase())} · deleted ${ago(n.deleted_at)}</span><button class="btn press" data-restore="${esc(n.id)}">↶ Put back</button></div>`).join('')}</div><div class="group-head" style="--c:#00f0ff"><i></i>History</div>`:'')+(items.length?`<ol class="timeline">${items.map((x,i)=>{const n=S.byId.get(x.note_id);return `<li class="reveal" style="--i:${i};--c:${n?color(n.kind):'#6f8597'}"><span class="mark">${x.action==='undo'?'↶':x.action==='create'?'+':'✦'}</span><div><span class="act">${esc(x.action)}</span>${x.agent?`<span class="who" style="--c:${agentColor(x.agent)}">${esc(x.agent)}</span> `:''}${n?`<button data-id="${esc(x.note_id)}">${esc(x.title||x.note_id)}</button>`:`<span style="color:var(--muted)">${esc(x.title||'Removed memory')}</span>`}</div><time>${new Date(x.changed_at).toLocaleString()}</time></li>`}).join('')}</ol>`:'<div class="empty">Changes saved here or by Claude and Codex show up here, with undo.</div>')}
+  $('#sheet-body').innerHTML=(bin.length?`<div class="group-head" style="--c:#ff6b81"><i></i>Trash <b>${bin.length}</b></div><div class="cards">${bin.map((n,i)=>`<div class="card trashed reveal" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${esc(one(n.kind))} · deleted ${ago(n.deleted_at)}</span><button class="btn press" data-restore="${esc(n.id)}">↶ Put back</button></div>`).join('')}</div><div class="group-head" style="--c:#8ab4ff"><i></i>History</div>`:'')+(items.length?`<ol class="timeline">${items.map((x,i)=>{const n=S.byId.get(x.note_id);return `<li class="reveal" style="--i:${i};--c:${n?color(n.kind):'#8e8e96'}"><span class="mark">${x.action==='undo'?'↶':x.action==='create'?'+':'✦'}</span><div><span class="act">${esc(x.action)}</span>${x.agent?`<span class="who" style="--c:${agentColor(x.agent)}">${esc(x.agent)}</span> `:''}${n?`<button data-id="${esc(x.note_id)}">${esc(x.title||x.note_id)}</button>`:`<span style="color:var(--muted)">${esc(x.title||'Removed memory')}</span>`}</div><time>${new Date(x.changed_at).toLocaleString()}</time></li>`}).join('')}</ol>`:'<div class="empty">Changes saved here or by Claude and Codex show up here, with undo.</div>')}
 $('#undo').addEventListener('click',async()=>{try{const r=await post('/api/undo',{});if(r.ok===false)return toast(r.message)
   await load();if(r.removed){if(S.note?.id===r.removed)closeDrawer()}else if(S.note?.id===r.id)renderDrawer(r)
   renderActivity();toast('Latest change undone.')}catch(e){toast(e.message)}})
 
 /* ---------- Health ---------- */
-const ISSUES={duplicate:['Possible duplicates','#ff2a6d'],split:['Could be split in two','#7b61ff'],stale:['Mentions files that no longer exist','#fcee0a'],orphan:['Not linked to anything','#00f0ff']}
+const ISSUES={duplicate:['Possible duplicates','#ff6b81'],split:['Could be split in two','#b4a0f0'],stale:['Mentions files that no longer exist','#e6d08a'],orphan:['Not linked to anything','#8ab4ff']}
 const act=(label,data,cls='')=>`<button class="btn press ${cls}" data-act="${esc(JSON.stringify(data))}">${esc(label)}</button>`
 const nlink=n=>`<button class="chip press" data-id="${esc(n.id)}" style="--c:${color(n.kind)}"><i></i><span>${esc(n.title)}</span></button>`
 function issueHTML(x){
@@ -534,7 +534,7 @@ const editing=()=>drawer.classList.contains('editing')
 function stopEditing(){drawer.classList.remove('editing');if(form.contains(document.activeElement))document.activeElement.blur()}
 function openEditor(n=null){if(editing()&&dirty)return toast('Unsaved changes. Save or cancel first.');form.reset();$('#note-id').value=n?.id||'';$('#note-title').value=n?.title||'';$('#note-kind').value=n?.kind||'memory';$('#note-body').value=n?.body||'';$('#note-collection').value=n?.collection||'';collectionRow()
   $('#note-links').value=n?.editable_links?.map(x=>x.title).join(', ')||'';$('#modal-title').textContent=n?'Edit memory':'New memory'
-  if(!n){S.selected=null;S.note=null;$('#trail').innerHTML='<span class="here">New memory</span>';drawer.style.setProperty('--c','#fcee0a')}
+  if(!n){S.selected=null;S.note=null;$('#trail').innerHTML='<span class="here">New memory</span>';drawer.style.setProperty('--c','#e6d08a')}
   drawer.classList.add('open','editing');drawer.setAttribute('aria-hidden','false');document.body.classList.add('drawer-open');dirty=false
   setTimeout(()=>$(n?'#note-body':'#note-title').focus(),30);wake()}
 // The first Cancel with unsaved text only warns; the second discards.

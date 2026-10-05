@@ -10,22 +10,18 @@
 		0BA3DCB971C70F5689A16904 /* switzer-500.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 93242D6FDD66703FF88B0374 /* switzer-500.ttf */; };
 		1B5EA8BE8B2AD924A8E3B1E9 /* NoteFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 117188B2174E429F61E2C422 /* NoteFileTests.swift */; };
 		34AFEC3035A7B58F92EDE231 /* Sky.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B15BFE13DF4F50E8B6FB0B /* Sky.swift */; };
-		3BB0D789A596AD553EE2B39A /* rajdhani-700.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AC7FB6DAA52B6AF95B5E6266 /* rajdhani-700.ttf */; };
 		42D9541C7910ED0CDD76D716 /* switzer-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9C1483CCB2709676CF843329 /* switzer-400.ttf */; };
 		43455CCDC1A6804F99AA3607 /* MemoryAtlasApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 533C27D3AC50E7A408A11576 /* MemoryAtlasApp.swift */; };
 		540F5E4847E692DF8DE5460A /* Sorter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3199EB7A83D87E827669572A /* Sorter.swift */; };
-		55AD3D6631ED5D639F417297 /* sharetechmono-400.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4803A8D40448CFAC725A5C47 /* sharetechmono-400.ttf */; };
 		5C00F034DE23358FBBDFC0B2 /* Panels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C937CCF680CC1CF2C1152B /* Panels.swift */; };
 		711F8DD51FAA9EF9DED245B3 /* sorter_cases.json in Resources */ = {isa = PBXBuildFile; fileRef = 238115876935EB491BE1FBAF /* sorter_cases.json */; };
 		79A787DF9C51C6F9F9967087 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBCD13CE592DDAF85FD7CEB5 /* RootView.swift */; };
 		B79A67B30D91B32F0C73762C /* FlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AAFD4EA6E3293A1212F4E7D /* FlowTests.swift */; };
 		BAB7994E5A62800249CF36EA /* switzer-600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3021C1CF13AA3B6BB3A6C56A /* switzer-600.ttf */; };
 		C75C97B7627A8E2C1495C41B /* Vault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 340E9C37F1D97BE6EB19C63D /* Vault.swift */; };
-		CAC36E2ED0CD9B92A2C229BC /* rajdhani-600.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CA28F0E11C4F261907532A23 /* rajdhani-600.ttf */; };
 		CD1EC4F2FDC6639524298958 /* Markdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5210CE98015678C980B1A25E /* Markdown.swift */; };
 		D52FFFA1230FD1AF1DB081F9 /* NoteFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = F703DED7B925A4CAF866C9AF /* NoteFile.swift */; };
 		E9A5BCFB271BA1F8D72CF5D1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4D0208F1F6C63DE913C8D58 /* Theme.swift */; };
-		ED685E5FA08D753303957D13 /* rajdhani-500.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CF14CE3052529938CED2AC7F /* rajdhani-500.ttf */; };
 		F22436F8BFE2E28AC9E46D3D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FF8C17F2ED5BDDD4CC6131C6 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -53,19 +49,15 @@
 		3021C1CF13AA3B6BB3A6C56A /* switzer-600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "switzer-600.ttf"; sourceTree = "<group>"; };
 		3199EB7A83D87E827669572A /* Sorter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sorter.swift; sourceTree = "<group>"; };
 		340E9C37F1D97BE6EB19C63D /* Vault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vault.swift; sourceTree = "<group>"; };
-		4803A8D40448CFAC725A5C47 /* sharetechmono-400.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "sharetechmono-400.ttf"; sourceTree = "<group>"; };
 		5210CE98015678C980B1A25E /* Markdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markdown.swift; sourceTree = "<group>"; };
 		533C27D3AC50E7A408A11576 /* MemoryAtlasApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryAtlasApp.swift; sourceTree = "<group>"; };
 		7AAFD4EA6E3293A1212F4E7D /* FlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowTests.swift; sourceTree = "<group>"; };
 		93242D6FDD66703FF88B0374 /* switzer-500.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "switzer-500.ttf"; sourceTree = "<group>"; };
 		9C1483CCB2709676CF843329 /* switzer-400.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "switzer-400.ttf"; sourceTree = "<group>"; };
 		9D70D7C9E45288317360E5DD /* MemoryAtlas.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MemoryAtlas.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		AC7FB6DAA52B6AF95B5E6266 /* rajdhani-700.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "rajdhani-700.ttf"; sourceTree = "<group>"; };
 		B4D0208F1F6C63DE913C8D58 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		B8172F613BE047E669DC729E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C5FA098405D38752152DDC66 /* MemoryAtlasTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MemoryAtlasTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		CA28F0E11C4F261907532A23 /* rajdhani-600.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "rajdhani-600.ttf"; sourceTree = "<group>"; };
-		CF14CE3052529938CED2AC7F /* rajdhani-500.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "rajdhani-500.ttf"; sourceTree = "<group>"; };
 		D3B15BFE13DF4F50E8B6FB0B /* Sky.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sky.swift; sourceTree = "<group>"; };
 		DBCD13CE592DDAF85FD7CEB5 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		E2C937CCF680CC1CF2C1152B /* Panels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels.swift; sourceTree = "<group>"; };
@@ -122,10 +114,6 @@
 		AEC908DF94AF50E0B43E0A31 /* Fonts */ = {
 			isa = PBXGroup;
 			children = (
-				CF14CE3052529938CED2AC7F /* rajdhani-500.ttf */,
-				CA28F0E11C4F261907532A23 /* rajdhani-600.ttf */,
-				AC7FB6DAA52B6AF95B5E6266 /* rajdhani-700.ttf */,
-				4803A8D40448CFAC725A5C47 /* sharetechmono-400.ttf */,
 				9C1483CCB2709676CF843329 /* switzer-400.ttf */,
 				93242D6FDD66703FF88B0374 /* switzer-500.ttf */,
 				3021C1CF13AA3B6BB3A6C56A /* switzer-600.ttf */,
@@ -264,10 +252,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				F22436F8BFE2E28AC9E46D3D /* Assets.xcassets in Resources */,
-				ED685E5FA08D753303957D13 /* rajdhani-500.ttf in Resources */,
-				CAC36E2ED0CD9B92A2C229BC /* rajdhani-600.ttf in Resources */,
-				3BB0D789A596AD553EE2B39A /* rajdhani-700.ttf in Resources */,
-				55AD3D6631ED5D639F417297 /* sharetechmono-400.ttf in Resources */,
 				42D9541C7910ED0CDD76D716 /* switzer-400.ttf in Resources */,
 				0BA3DCB971C70F5689A16904 /* switzer-500.ttf in Resources */,
 				BAB7994E5A62800249CF36EA /* switzer-600.ttf in Resources */,
