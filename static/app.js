@@ -30,6 +30,9 @@ const visible=n=>!S.hidden.has(n.kind)&&!n.dying
 
 function anchors(){const kinds=Object.keys(S.kinds).sort((a,b)=>S.kinds[b]-S.kinds[a]),out={};kinds.forEach((k,i)=>{if(!i){out[k]=[0,0];return}const a=(i-1)/(kinds.length-1)*Math.PI*2-Math.PI/2;out[k]=[Math.cos(a)*300,Math.sin(a)*260]});return out}
 
+// Four-point sparkle: concave sides pulled in toward the centre.
+function sparkle(x,y,R){const c=R*.26;ctx.beginPath();ctx.moveTo(x,y-R);ctx.quadraticCurveTo(x+c,y-c,x+R,y);ctx.quadraticCurveTo(x+c,y+c,x,y+R);ctx.quadraticCurveTo(x-c,y+c,x-R,y);ctx.quadraticCurveTo(x-c,y-c,x,y-R);ctx.closePath()}
+
 function setGraph(g){
   const old=S.byId,anchor=anchors(),shape=S.nodes.length+':'+S.edges.length
   S.nodes=g.nodes.map(n=>{const o=old.get(n.id);return o?Object.assign(o,n):{...n,x:0,y:0,vx:0,vy:0,deg:0,vis:0,f:1,la:0,grow:1,fresh:true}})
@@ -113,8 +116,8 @@ function draw(t,dt){
   ctx.globalCompositeOperation='source-over'
   for(const n of S.nodes){if(n.vis<.01)continue;const c=color(n.kind),r=n.r*n.grow*(.4+.6*n.vis),a=n.vis*n.f
     ctx.globalAlpha=a
-    ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(n.x,n.y-r*1.25);ctx.lineTo(n.x+r*1.25,n.y);ctx.lineTo(n.x,n.y+r*1.25);ctx.lineTo(n.x-r*1.25,n.y);ctx.closePath();ctx.fill()
-    if(n.f>.5&&r*k>3){ctx.fillStyle='#fff';ctx.globalAlpha=a*.85;ctx.fillRect(n.x-r*.3,n.y-r*.3,r*.6,r*.6)}
+    ctx.fillStyle=c;sparkle(n.x,n.y,r*1.75);ctx.fill()
+    if(n.f>.5&&r*k>3){ctx.fillStyle='#fff';ctx.globalAlpha=a*.85;sparkle(n.x,n.y,r*.7);ctx.fill()}
     if(n===S.selected||n===S.spot)reticle(n,r,t,k)
     if(n.ai){const p=(t-n.ai.t)/2600;if(p>=1)n.ai=null;else{ctx.strokeStyle=agentColor(n.ai.agent);ctx.lineWidth=2/k
       for(const off of [0,.33,.66]){const q=(p*1.5+off)%1;ctx.globalAlpha=(1-p)*(1-q);ctx.beginPath();ctx.arc(n.x,n.y,r+easeOut(q)*38/k,0,7);ctx.stroke()};busy=true}}
@@ -227,12 +230,13 @@ const drawer=$('#drawer')
 function stripFront(body){const m=body.match(/^---\s*\n([\s\S]*?)\n---\s*\n?/);if(!m)return {meta:{},body};const meta={};for(const l of m[1].split('\n')){const x=l.match(/^(\w[\w-]*):\s*(.*)$/);if(x)meta[x[1]]=x[2].replace(/^["']|["']$/g,'')}return {meta,body:body.slice(m[0].length)}}
 
 async function select(id,{push=true,fly=true}={}){
+  if(editing()&&dirty)return toast('Unsaved changes. Save or cancel first.')
   let n
   try{n=await api('/api/notes/'+encodeURIComponent(id))}catch(e){return toast('Could not open memory: '+e.message)}
   if(!n.id)return toast('That memory no longer exists.')
   const node=S.byId.get(n.id)
   if(node&&S.hidden.has(node.kind)){S.hidden.delete(node.kind);renderKinds()}
-  S.selected=node||null;S.note=n
+  S.selected=node||null;S.note=n;stopEditing()
   S.trail=[n.id,...S.trail.filter(x=>x!==n.id)].slice(0,6)
   renderDrawer(n)
   drawer.classList.add('open');drawer.setAttribute('aria-hidden','false');document.body.classList.add('drawer-open')
@@ -265,14 +269,14 @@ function renderDrawer(n){
 async function renderDay(day){let rows;try{rows=await api('/api/day/'+day)}catch{return}
   const box=$('#day-activity');if(!box||S.note?.title!==day)return
   box.innerHTML=`<div class="rule"></div><div class="label">Activity this day · ${rows.length}</div>`+(rows.length?`<ol class="day-log">${rows.map(r=>`<li style="--c:${agentColor(r.agent)}"><time>${new Date(r.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time><b>${esc(r.agent||'you')}</b><span>${esc(r.action)}</span>${r.title&&S.byId.has(r.note_id)?`<button data-id="${esc(r.note_id)}">${esc(r.title)}</button>`:`<em>${esc(r.title||'removed memory')}</em>`}</li>`).join('')}</ol>`:'<div class="feed-empty">Nothing happened this day.</div>')}
-function closeDrawer(push=true){S.selected=null;S.note=null;drawer.classList.remove('open');drawer.setAttribute('aria-hidden','true');document.body.classList.remove('drawer-open')
+function closeDrawer(push=true){if(editing()&&dirty)return toast('Unsaved changes. Save or cancel first.');stopEditing();S.selected=null;S.note=null;drawer.classList.remove('open');drawer.setAttribute('aria-hidden','true');document.body.classList.remove('drawer-open')
   if(push&&location.search)history.pushState({},'','/');wake()}
 drawer.addEventListener('click',e=>{
   const t=e.target.closest('input[data-line]');if(t)return toggleTask(S.note.id,+t.dataset.line,t)
   const b=e.target.closest('[data-id]');if(b)return select(b.dataset.id)
   const w=e.target.closest('.wiki');if(w){const t=w.dataset.title.toLowerCase(),c=S.nodes.filter(n=>n.title.toLowerCase()===t);const pick=c.find(n=>n.kind===S.note?.kind)||c.find(n=>n.kind!=='history')||c[0];return pick?select(pick.id):toast(`No memory called “${w.dataset.title}” yet.`)}
   if(e.target.id==='open-html'){const url=URL.createObjectURL(new Blob([S.note.body],{type:'text/html'}));open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000)}})
-$('#close-drawer').addEventListener('click',()=>closeDrawer())
+$('#close-drawer').addEventListener('click',()=>editing()?closeEditor():closeDrawer())
 $('#edit').addEventListener('click',()=>S.note&&openEditor(S.note))
 $('#locate').addEventListener('click',()=>{if(!S.selected)return toast('This memory is not on the map.');setView('atlas');focusNode(S.selected)})
 // Two clicks, no dialog: the first arms the button, the second deletes. Undo stays one click away in the toast.
@@ -361,7 +365,8 @@ function setView(v){if(S.view!=='atlas')scrolls[S.view]=$('#sheet-body').scrollT
   $('#library-filter').classList.toggle('hidden',v!=='library');$('#undo').classList.toggle('hidden',v!=='activity')
   Promise.resolve(v==='library'?renderLibrary():v==='activity'?renderActivity():renderHealth()).then(()=>{if(S.view===v)$('#sheet-body').scrollTop=scrolls[v]||0})}
 $$('[role=tab]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)))
-sheet.addEventListener('click',e=>{const h=e.target.closest('[data-act]');if(h)return healthAct(h);const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)})
+sheet.addEventListener('click',async e=>{const t=e.target.closest('[data-restore]');if(t){t.disabled=true;try{const n=await post('/api/undo',{id:t.dataset.restore});await load();renderActivity();toast(`Put back “${n.title}”.`)}catch(err){toast(err.message);t.disabled=false}return}
+  const h=e.target.closest('[data-act]');if(h)return healthAct(h);const b=e.target.closest('[data-id]');if(b)select(b.dataset.id)})
 
 const card=(n,i)=>`<button class="card reveal" data-id="${esc(n.id)}" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${esc(one(n.kind).toUpperCase())} · ${ago(n.updated_at)}</span></button>`
 const group=(k,label,items,c)=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b></div><div class="cards">${items.map(card).join('')}</div>`
@@ -376,8 +381,8 @@ async function renderLibrary(){
     Object.keys(by).sort((a,b)=>by[b].length-by[a].length).map(k=>group(k,kindName(k),by[k],color(k))).join('')}
 $('#library-filter').addEventListener('input',()=>{clearTimeout(filterTimer);filterTimer=setTimeout(renderLibrary,140)})
 
-async function renderActivity(){let items;try{items=await api('/api/revisions')}catch(e){return toast(e.message)}
-  $('#sheet-body').innerHTML=items.length?`<ol class="timeline">${items.map((x,i)=>{const n=S.byId.get(x.note_id);return `<li class="reveal" style="--i:${i};--c:${n?color(n.kind):'#6f8597'}"><span class="mark">${x.action==='undo'?'↶':x.action==='create'?'+':'✦'}</span><div><span class="act">${esc(x.action)}</span>${x.agent?`<span class="who" style="--c:${agentColor(x.agent)}">${esc(x.agent)}</span> `:''}${n?`<button data-id="${esc(x.note_id)}">${esc(x.title||x.note_id)}</button>`:`<span style="color:var(--muted)">${esc(x.title||'Removed memory')}</span>`}</div><time>${new Date(x.changed_at).toLocaleString()}</time></li>`}).join('')}</ol>`:'<div class="empty">Changes saved here or by Claude and Codex show up here, with undo.</div>'}
+async function renderActivity(){let items,bin;try{[items,bin]=await Promise.all([api('/api/revisions'),api('/api/trash')])}catch(e){return toast(e.message)}
+  $('#sheet-body').innerHTML=(bin.length?`<div class="group-head" style="--c:#ff2a6d"><i></i>Trash <b>${bin.length}</b></div><div class="cards">${bin.map((n,i)=>`<div class="card trashed reveal" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${esc(one(n.kind).toUpperCase())} · deleted ${ago(n.deleted_at)}</span><button class="btn press" data-restore="${esc(n.id)}">↶ Put back</button></div>`).join('')}</div><div class="group-head" style="--c:#00f0ff"><i></i>History</div>`:'')+(items.length?`<ol class="timeline">${items.map((x,i)=>{const n=S.byId.get(x.note_id);return `<li class="reveal" style="--i:${i};--c:${n?color(n.kind):'#6f8597'}"><span class="mark">${x.action==='undo'?'↶':x.action==='create'?'+':'✦'}</span><div><span class="act">${esc(x.action)}</span>${x.agent?`<span class="who" style="--c:${agentColor(x.agent)}">${esc(x.agent)}</span> `:''}${n?`<button data-id="${esc(x.note_id)}">${esc(x.title||x.note_id)}</button>`:`<span style="color:var(--muted)">${esc(x.title||'Removed memory')}</span>`}</div><time>${new Date(x.changed_at).toLocaleString()}</time></li>`}).join('')}</ol>`:'<div class="empty">Changes saved here or by Claude and Codex show up here, with undo.</div>')}
 $('#undo').addEventListener('click',async()=>{try{const r=await post('/api/undo',{});if(r.ok===false)return toast(r.message)
   await load();if(r.removed){if(S.note?.id===r.removed)closeDrawer()}else if(S.note?.id===r.id)renderDrawer(r)
   renderActivity();toast('Latest change undone.')}catch(e){toast(e.message)}})
@@ -457,15 +462,26 @@ $('#palette-results').addEventListener('pointermove',e=>{const b=e.target.closes
 $('#open-palette').addEventListener('click',openPalette)
 
 /* ---------- Editor ---------- */
-const modal=$('#modal')
-function openEditor(n=null){$('#memory-form').reset();$('#note-id').value=n?.id||'';$('#note-title').value=n?.title||'';$('#note-kind').value=n?.kind||'memory';$('#note-body').value=n?.body||''
-  $('#note-links').value=n?.editable_links?.map(x=>x.title).join(', ')||'';$('#modal-title').textContent=n?'Edit memory':'New memory';openOverlay(modal);setTimeout(()=>$('#note-title').focus(),30)}
-modal.addEventListener('click',e=>{if(e.target===modal||e.target.closest('[data-close]'))closeOverlay(modal)})
+// Writing happens in the side panel, next to the sky, instead of in a pop-up.
+const form=$('#memory-form');let dirty=false
+const editing=()=>drawer.classList.contains('editing')
+// Leaving the editor also drops focus from its hidden fields, so the tab and sky shortcuts work again.
+function stopEditing(){drawer.classList.remove('editing');if(form.contains(document.activeElement))document.activeElement.blur()}
+function openEditor(n=null){if(editing()&&dirty)return toast('Unsaved changes. Save or cancel first.');form.reset();$('#note-id').value=n?.id||'';$('#note-title').value=n?.title||'';$('#note-kind').value=n?.kind||'memory';$('#note-body').value=n?.body||''
+  $('#note-links').value=n?.editable_links?.map(x=>x.title).join(', ')||'';$('#modal-title').textContent=n?'Edit memory':'New memory'
+  if(!n){S.selected=null;S.note=null;$('#trail').innerHTML='<span class="here">New memory</span>';drawer.style.setProperty('--c','#fcee0a')}
+  drawer.classList.add('open','editing');drawer.setAttribute('aria-hidden','false');document.body.classList.add('drawer-open');dirty=false
+  setTimeout(()=>$(n?'#note-body':'#note-title').focus(),30);wake()}
+// The first Cancel with unsaved text only warns; the second discards.
+function closeEditor(){if(dirty){dirty=false;return toast('Unsaved changes. Cancel again to discard.')}stopEditing();if(!S.note)closeDrawer()}
+form.addEventListener('input',()=>dirty=true)
+form.addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeEditor()})
+form.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();form.requestSubmit()}})
 $('#new-memory').addEventListener('click',()=>openEditor())
 $('#memory-form').addEventListener('submit',async e=>{e.preventDefault()
   const links=$('#note-links').value.split(',').map(x=>x.trim()).filter(Boolean)
   try{const n=await post('/api/notes',{id:$('#note-id').value||undefined,title:$('#note-title').value.trim(),kind:$('#note-kind').value,body:$('#note-body').value,links})
-    closeOverlay(modal);await load();setView('atlas');await select(n.id);toast('Saved to your shared memory.')}catch(err){toast(err.message)}})
+    stopEditing();dirty=false;await load();await select(n.id);toast('Saved to your shared memory.')}catch(err){toast(err.message)}})
 
 /* ---------- Shell ---------- */
 let toastTimer
@@ -479,7 +495,7 @@ $('#fit').addEventListener('click',()=>fit())
 document.addEventListener('keydown',e=>{
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();palette.classList.contains('open')?closePalette():openPalette();return}
   if((e.metaKey||e.ctrlKey)&&e.shiftKey&&e.key.toLowerCase()==='n'){e.preventDefault();openCapture();return}
-  if(e.key==='Escape'){if(capture.classList.contains('open'))return closeOverlay(capture);if(palette.classList.contains('open'))return closePalette();if(modal.classList.contains('open'))return closeOverlay(modal);if(S.selected||S.note)return closeDrawer();if(S.match)return clearMatch()}
+  if(e.key==='Escape'){if(capture.classList.contains('open'))return closeOverlay(capture);if(palette.classList.contains('open'))return closePalette();if(editing())return closeEditor();if(S.selected||S.note)return closeDrawer();if(S.match)return clearMatch()}
   if(e.target.closest('input,textarea,select'))return
   if(e.key==='/'){e.preventDefault();openPalette()}
   if(e.metaKey||e.ctrlKey||e.altKey)return

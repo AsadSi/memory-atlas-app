@@ -375,3 +375,17 @@ input[type=checkbox]:checked::after{content:"";width:5px;height:5px;background:v
 .day-log time{color:var(--faint)}.day-log b{color:var(--c);font-weight:400;text-transform:uppercase}.day-log span{color:var(--muted);text-transform:uppercase}
 .day-log button,.day-log em{text-align:left;font:600 13px var(--display);font-style:normal;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .result>span{min-width:0}
+
+/* Editing lives in the side panel. */
+.drawer .editor{display:none;flex:1;min-height:0;width:auto;max-height:none;padding:14px 30px 24px 26px}
+.drawer.editing .editor{display:flex}
+.drawer .editor>*{margin:0}
+.drawer.editing .drawer-body,.drawer.editing :is(#locate,#pin,#edit,#delete){display:none}
+.editor h2{font:700 28px var(--display);letter-spacing:.04em;text-transform:uppercase}
+.editor .grow{flex:1;min-height:0}
+.drawer .editor textarea{flex:1;min-height:220px;resize:none}
+.editor .btn kbd{color:inherit;opacity:.6}
+/* Trash */
+.card.trashed{cursor:default}
+.card.trashed .btn{--cut:6px;align-self:flex-start;height:28px;line-height:28px;padding:0 12px;font-size:12px;margin-top:6px}
+.card.trashed .btn[disabled]{opacity:.4;pointer-events:none}

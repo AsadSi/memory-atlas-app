@@ -107,11 +107,16 @@ def test_delete_removes_note_and_file_and_undo_restores_them(atlas):
     path = Path(atlas.connect().execute("SELECT source_key FROM notes WHERE id=?", (b["id"],)).fetchone()[0])
     assert atlas.delete(b["id"]) == {"ok": True, "id": b["id"]}
     assert atlas.get_note(b["id"]) is None and not path.exists()
+    trashed = atlas.TRASH / path.name
+    assert trashed.is_file() and [x["id"] for x in atlas.trash()] == [b["id"]]
+    atlas.get_note(a["id"])  # a sync must not re-import the trashed file
+    assert atlas.get_note(b["id"]) is None
     with pytest.raises(ValueError): atlas.delete(b["id"])
     restored = atlas.undo_last(b["id"])
     assert restored["title"] == "doomed"
     assert b["id"] in {x["id"] for x in atlas.get_note(a["id"])["links"]}
-    assert Path(atlas.connect().execute("SELECT source_key FROM notes WHERE id=?", (b["id"],)).fetchone()[0]).is_file()
+    assert Path(atlas.connect().execute("SELECT source_key FROM notes WHERE id=?", (b["id"],)).fetchone()[0]) == path
+    assert path.is_file() and not trashed.exists() and atlas.trash() == []
 
 
 def test_api_refuses_other_sites(atlas):

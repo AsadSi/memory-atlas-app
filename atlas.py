@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("MEMORY_ATLAS_HOME", Path.home() / "Documents" / "Memory Atlas"))
 DB_PATH = DATA_DIR / "memory.sqlite3"
 ATLAS_VAULT = DATA_DIR / "Vault"
+TRASH = ATLAS_VAULT / ".trash"  # Obsidian's own vault trash folder, so both apps agree on where deleted notes go
 VAULT = Path.home() / "Documents" / "Obsidian Vault"
 SCHEMA = """
 PRAGMA foreign_keys=ON;
@@ -269,13 +270,23 @@ def read_capped(note, offset=0, max_chars=MAX_READ):
     return note
 
 
+def trash_file(path):
+    TRASH.mkdir(parents=True, exist_ok=True)
+    dest, n = TRASH / path.name, 1
+    while dest.exists(): dest, n = TRASH / f"{path.stem} {n}{path.suffix}", n + 1
+    path.replace(dest)
+    return dest
+
+
 def delete_note(db, note_id, moved=()):
     row = db.execute("SELECT * FROM notes WHERE id=?", (note_id,)).fetchone()
     if not row: return
     snap = json.loads(snapshot(db, row)) | {"_was_deleted": True, "moved": list(moved), "incoming": [dict(x) for x in db.execute("SELECT source_id,label FROM edges WHERE target_id=?", (note_id,))]}
+    # A memory is its Markdown file: deleting moves the file to the vault trash, and undo moves it back.
+    if row["source_key"] and ATLAS_VAULT in Path(row["source_key"]).parents and Path(row["source_key"]).is_file():
+        snap |= {"file": row["source_key"], "trashed": str(trash_file(Path(row["source_key"])))}
     db.execute("INSERT INTO revisions(note_id,snapshot,changed_at,action) VALUES(?,?,?, 'delete')", (note_id, json.dumps(snap, ensure_ascii=False), now()))
     db.execute("INSERT INTO activity(note_id,changed_at,action,agent,session) VALUES(?,?, 'delete',?,?)", (note_id, now(), AGENT["name"], AGENT["session"]))
-    if row["source_key"] and ATLAS_VAULT in Path(row["source_key"]).parents and Path(row["source_key"]).is_file(): Path(row["source_key"]).unlink()
     db.execute("DELETE FROM note_search WHERE note_id=?", (note_id,))
     db.execute("DELETE FROM notes WHERE id=?", (note_id,))
 
@@ -285,6 +296,16 @@ def delete(note_id):
     if not db.execute("SELECT 1 FROM notes WHERE id=?", (note_id,)).fetchone(): db.close(); raise ValueError("memory not found")
     delete_note(db, note_id); db.commit(); db.close()
     return {"ok": True, "id": note_id}
+
+
+def trash():
+    """Deleted memories that can still be put back, newest first."""
+    db = connect(); seen, out = set(), []
+    for row in db.execute("SELECT r.note_id,r.snapshot,r.changed_at FROM revisions r LEFT JOIN notes n ON n.id=r.note_id WHERE r.action='delete' AND n.id IS NULL ORDER BY r.id DESC"):
+        if row["note_id"] in seen: continue
+        seen.add(row["note_id"]); snap = json.loads(row["snapshot"])
+        out.append({"id": row["note_id"], "title": snap["title"], "kind": snap["kind"], "deleted_at": row["changed_at"], "excerpt": excerpt(snap["body"])})
+    db.close(); return out
 
 
 def health_action(data):
@@ -421,7 +442,7 @@ def sync_vault(db):
     """Refresh the SQLite search/index from Markdown edits and new vault files."""
     if not ATLAS_VAULT.is_dir():
         return
-    files = sorted(p for p in ATLAS_VAULT.rglob("*.md") if "Attachments" not in p.relative_to(ATLAS_VAULT).parts)
+    files = sorted(p for p in ATLAS_VAULT.rglob("*.md") if not {"Attachments", ".trash"} & set(p.relative_to(ATLAS_VAULT).parts))
     parsed = []
     for path in files:
         try:
@@ -598,7 +619,10 @@ def undo_last(note_id=None):
         for src, dst, label in old.get("moved", []): db.execute("DELETE FROM edges WHERE source_id=? AND target_id=? AND label=?", (src, dst, label))
         for e in old.get("incoming", []): db.execute("INSERT OR IGNORE INTO edges(source_id,target_id,label) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM notes WHERE id=?)", (e["source_id"], row["note_id"], e["label"], e["source_id"]))
         restored = db.execute("SELECT * FROM notes WHERE id=?", (row["note_id"],)).fetchone()
-        path = write_vault_note(restored, [], None)
+        trashed, home = Path(old.get("trashed") or "/nonexistent"), Path(old.get("file") or "/nonexistent")
+        if trashed.is_file() and not home.exists():
+            home.parent.mkdir(parents=True, exist_ok=True); trashed.replace(home); path = home
+        else: path = write_vault_note(restored, [], None)
         db.execute("UPDATE notes SET source_key=?,mime=CASE WHEN attachment IS NULL THEN 'text/markdown' ELSE mime END WHERE id=?", (str(path), row["note_id"]))
         db.execute("DELETE FROM revisions WHERE id=?", (row["id"],))
         db.execute("INSERT INTO activity(note_id,changed_at,action,agent,session) VALUES(?,?, 'undo',?,?)", (row["note_id"], stamp, AGENT["name"], AGENT["session"]))
@@ -691,6 +715,7 @@ class Handler(BaseHTTPRequestHandler):
             db=connect(); sql="SELECT a.id,a.note_id,n.title,n.kind,a.at,a.agent,a.session,a.action FROM access a LEFT JOIN notes n ON n.id=a.note_id"
             rows=[dict(x) for x in db.execute(sql+" WHERE a.id>? ORDER BY a.id LIMIT 200",(after,))] if after else [dict(x) for x in db.execute(sql+" ORDER BY a.id DESC LIMIT 12")][::-1]
             db.close(); return self.send_json(rows)
+        if path=="/api/trash": return self.send_json(trash())
         if path=="/api/today": return self.send_json(today_tasks())
         if path.startswith("/api/day/"):
             try: return self.send_json(day_activity(path.rsplit("/",1)[-1]))

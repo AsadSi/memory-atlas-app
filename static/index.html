@@ -72,6 +72,15 @@
       </div>
     </div>
     <div id="drawer-body" class="drawer-body"></div>
+    <form id="memory-form" class="editor">
+      <h2 id="modal-title">New memory</h2>
+      <input type="hidden" id="note-id">
+      <label>Title<input id="note-title" required maxlength="180" placeholder="A clear name for this memory"></label>
+      <label>Type<select id="note-kind"><option value="memory">Memory</option><option value="personal">Personal note</option><option value="rule">Rule</option><option value="playbook">Playbook</option><option value="history">History</option><option value="note">Note</option></select></label>
+      <label class="grow">What should be remembered?<textarea id="note-body" placeholder="Write the useful, durable context…"></textarea></label>
+      <label>Connect to<input id="note-links" placeholder="Memory titles, separated by commas"></label>
+      <div class="editor-actions"><button type="button" class="btn ghost press" data-close>Cancel</button><button type="submit" class="btn primary press">Save <kbd>⌘↵</kbd></button></div>
+    </form>
   </aside>
 
   <section id="sheet" class="sheet" aria-hidden="true">
@@ -100,19 +109,6 @@
       <div class="terminal-bar"><span>Capture <b>//</b> one line</span><span>↵ save · esc</span></div>
       <div class="palette-input"><span class="prompt">+</span><input id="capture-input" placeholder="watchlist: Frieren   ·   or anything for today's note" autocomplete="off" spellcheck="false"></div>
     </div>
-  </div>
-
-  <div id="modal" class="overlay" aria-hidden="true">
-    <form id="memory-form" class="editor terminal">
-      <div class="terminal-bar"><span>Write <b>//</b> shared memory</span><span>esc to cancel</span></div>
-      <div class="editor-head"><h2 id="modal-title">New memory</h2><button type="button" class="icon press" data-close aria-label="Close">×</button></div>
-      <input type="hidden" id="note-id">
-      <label>Title<input id="note-title" required maxlength="180" placeholder="A clear name for this memory"></label>
-      <label>Type<select id="note-kind"><option value="memory">Memory</option><option value="personal">Personal note</option><option value="rule">Rule</option><option value="playbook">Playbook</option><option value="history">History</option><option value="note">Note</option></select></label>
-      <label>What should be remembered?<textarea id="note-body" rows="11" placeholder="Write the useful, durable context…"></textarea></label>
-      <label>Connect to<input id="note-links" placeholder="Memory titles, separated by commas"></label>
-      <div class="editor-actions"><button type="button" class="btn ghost press" data-close>Cancel</button><button type="submit" class="btn primary press">Save to Atlas</button></div>
-    </form>
   </div>
 
   <div id="toast" class="toast" role="status"></div>
