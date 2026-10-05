@@ -70,7 +70,7 @@ struct MarkdownView: View {
                         Rectangle().stroke(done ? Neon.cyan : Neon.hairStrong, lineWidth: 1).frame(width: 14, height: 14)
                         if done { Sparkle().fill(Neon.cyan).frame(width: 8, height: 8).shadow(color: Neon.cyan, radius: 3) }
                     }
-                    .frame(width: 22, height: 22).contentShape(Rectangle())
+                    .frame(width: 32, height: 32).contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle()).disabled(onTask == nil)
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }

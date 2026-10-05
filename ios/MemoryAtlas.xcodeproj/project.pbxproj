@@ -207,6 +207,10 @@
 					3A132BB3F9FAE4CACAC450F0 = {
 						TestTargetID = D15291C8873067B23B369EDB;
 					};
+					D15291C8873067B23B369EDB = {
+						DevelopmentTeam = YOURTEAMID;
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = 601999497F98BD7E4242F610 /* Build configuration list for PBXProject "MemoryAtlas" */;
@@ -335,6 +339,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = YOURTEAMID;
 				INFOPLIST_FILE = MemoryAtlas/Info.plist;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -369,6 +375,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = YOURTEAMID;
 				INFOPLIST_FILE = MemoryAtlas/Info.plist;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				LD_RUNPATH_SEARCH_PATHS = (

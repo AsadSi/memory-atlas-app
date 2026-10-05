@@ -38,7 +38,7 @@ struct NotePanel: View {
                             if armed { Text("DELETE?").font(.display(12, .bold)).tracking(1.6).foregroundStyle(Neon.magenta).shadow(color: Neon.magenta, radius: 6).padding(.horizontal, 6) }
                             else { Image(systemName: "delete.left").font(.system(size: 15)).foregroundStyle(Neon.muted) }
                         }
-                        .frame(minWidth: 36, minHeight: 36)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityLabel(armed ? "Confirm delete" : "Delete memory")
@@ -108,7 +108,7 @@ struct NotePanel: View {
     }
 
     private func icon(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: name).font(.system(size: 15)).foregroundStyle(Neon.muted).frame(width: 36, height: 36) }
+        Button(action: action) { Image(systemName: name).font(.system(size: 15)).foregroundStyle(Neon.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
             .buttonStyle(PressStyle()).accessibilityLabel(label)
     }
 

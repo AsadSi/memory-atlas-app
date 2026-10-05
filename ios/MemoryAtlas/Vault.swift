@@ -16,20 +16,39 @@ final class Vault {
     private(set) var version = 0
     var error: String?
 
-    @ObservationIgnored private var query: NSMetadataQuery?
+    @ObservationIgnored private var watcher: FolderWatcher?
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
 
     var trashURL: URL? { root?.appendingPathComponent(".trash") }
 
-    /// Find the vault: the app's iCloud folder when signed in, otherwise a folder on the phone.
+    /// Open the folder you picked (usually "Memory Atlas" in iCloud Drive), else a vault kept on the phone.
     func open() async {
-        let found = await Task.detached { () -> (URL, Bool) in
-            if let cloud = FileManager.default.url(forUbiquityContainerIdentifier: nil) {
-                return (cloud.appendingPathComponent("Documents/Vault"), true)
-            }
-            return (URL.documentsDirectory.appendingPathComponent("Vault"), false)
-        }.value
-        open(at: found.0, cloud: found.1)
+        if let url = Vault.savedFolder() { open(at: url, cloud: true) }
+        else { open(at: URL.documentsDirectory.appendingPathComponent("Vault")) }
+    }
+
+    /// Use a folder picked in the Files sheet as the vault, and remember it across launches.
+    func connect(folder url: URL) throws {
+        guard url.startAccessingSecurityScopedResource() else { throw VaultError.message("The phone didn't allow access to that folder.") }
+        UserDefaults.standard.set(try url.bookmarkData(), forKey: Vault.bookmarkKey)
+        open(at: url, cloud: true)
+    }
+
+    /// Go back to the vault kept on the phone.
+    func disconnect() {
+        UserDefaults.standard.removeObject(forKey: Vault.bookmarkKey)
+        root?.stopAccessingSecurityScopedResource()
+        open(at: URL.documentsDirectory.appendingPathComponent("Vault"))
+    }
+
+    nonisolated static let bookmarkKey = "vaultFolderBookmark"
+
+    nonisolated static func savedFolder() -> URL? {
+        guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return nil }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale), url.startAccessingSecurityScopedResource() else { return nil }
+        if stale, let fresh = try? url.bookmarkData() { UserDefaults.standard.set(fresh, forKey: bookmarkKey) }
+        return url
     }
 
     /// Open a specific folder and read it right away (also how the tests open a scratch vault).
@@ -37,7 +56,7 @@ final class Vault {
         root = url; inCloud = cloud
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         apply(Vault.scan(url))
-        if cloud { watchCloud() }
+        watcher = cloud ? FolderWatcher(url) { [weak self] in self?.reload() } : nil
     }
 
     // MARK: Reading
@@ -281,21 +300,6 @@ final class Vault {
 
     // MARK: iCloud
 
-    /// Reload when iCloud brings in changes from the Mac.
-    private func watchCloud() {
-        let q = NSMetadataQuery()
-        q.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
-        q.predicate = NSPredicate(format: "%K LIKE '*.md'", NSMetadataItemFSNameKey)
-        NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidUpdate, object: q, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reload() }
-        }
-        NotificationCenter.default.addObserver(forName: .NSMetadataQueryDidFinishGathering, object: q, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reload() }
-        }
-        q.start()
-        query = q
-    }
-
     // File coordination keeps iCloud from syncing a half-written file.
     nonisolated static func coordinatedRead(_ url: URL) -> String? {
         var text: String?, err: NSError?
@@ -332,5 +336,33 @@ enum VaultError: LocalizedError {
         case .noVault: "The vault folder isn't available yet."
         case .message(let m): m
         }
+    }
+}
+
+/// Tells the vault when files in its folder change, e.g. when iCloud brings in an edit from the Mac.
+final class FolderWatcher: NSObject, NSFilePresenter {
+    let presentedItemURL: URL?
+    let presentedItemOperationQueue = OperationQueue.main
+    private let changed: @MainActor () -> Void
+    private var pending: DispatchWorkItem?
+
+    init(_ url: URL, changed: @escaping @MainActor () -> Void) {
+        presentedItemURL = url
+        self.changed = changed
+        super.init()
+        NSFileCoordinator.addFilePresenter(self)
+    }
+    deinit { NSFileCoordinator.removeFilePresenter(self) }
+
+    func presentedSubitemDidChange(at url: URL) { soon() }
+    func presentedSubitemDidAppear(at url: URL) { soon() }
+    func presentedItemDidChange() { soon() }
+
+    /// Changes arrive in bursts; read the folder once they settle.
+    private func soon() {
+        pending?.cancel()
+        let work = DispatchWorkItem { [changed] in MainActor.assumeIsolated { changed() } }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
     }
 }

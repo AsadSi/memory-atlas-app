@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum Tab: Int, CaseIterable {
     case atlas, library, trash
@@ -39,16 +40,19 @@ struct RootView: View {
                     .opacity(tab == .atlas ? 1 : 0)
                 if tab == .library { LibraryView(open: openNote).padding(.top, 64).transition(.opacity) }
                 if tab == .trash { TrashView(toast: show).padding(.top, 64).transition(.opacity) }
-                if searching { searchPanel(geo).transition(.opacity.combined(with: .offset(y: -8))) }
                 VStack(spacing: 0) { topBar; if let kept, !searching, tab == .atlas { keptChip(kept) } }
                 // Pages scroll under the tab bar, so fade them out before it.
                 if tab != .atlas {
                     VStack { Spacer(); LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.5)], startPoint: .top, endPoint: .bottom).frame(height: 150) }
                         .ignoresSafeArea().allowsHitTesting(false)
                 }
-                VStack { Spacer(); bottom }
-                    // Only the capture bar rides up with the keyboard; the tabs stay put while searching.
-                    .ignoresSafeArea(capturing ? [] : .keyboard, edges: .bottom)
+                // Tapping anywhere outside an open search or capture closes it.
+                if searching || capturing {
+                    Color.black.opacity(searching ? 0.25 : 0.4).ignoresSafeArea()
+                        .onTapGesture { searching ? closeSearch(keep: false) : endCapture() }
+                        .transition(.opacity)
+                }
+                VStack { Spacer(); bottom(geo) }
             }
             .onAppear { sky.size = geo.size; updateInsets(geo) }
             .onChange(of: panel) { updateInsets(geo) }
@@ -58,6 +62,7 @@ struct RootView: View {
         .background(.black)
         .animation(Neon.easeOut, value: tab)
         .animation(Neon.easeOut, value: searching)
+        .animation(Neon.easeOut, value: capturing)
         .onChange(of: vault.version) { syncSky() }
         .onChange(of: phase) { if phase == .active { vault.reload() } }
         .sheet(item: $panel) { p in
@@ -67,7 +72,7 @@ struct RootView: View {
                     NotePanel(id: id, trail: trail, open: openNote, edit: { panel = .edit(id) }, showOnMap: { showOnMap(id) }, deleted: deleted, toast: { show($0) })
                 case .edit(let id):
                     EditorPanel(id: id, done: { saved in
-                        if let saved { panel = .note(saved.id); show("Saved to your shared memory.") }
+                        if let saved { panel = .note(saved.id); haptic(.success); show("Saved to your shared memory.") }
                         else { panel = id.map { .note($0) } }
                     }, toast: { show($0) })
                 }
@@ -101,40 +106,70 @@ struct RootView: View {
                 }
             }
             Spacer()
-            Button { withAnimation(Neon.easeOut) { searching = true }; searchFocus = true } label: {
-                Image(systemName: "magnifyingglass").font(.system(size: 15)).foregroundStyle(Neon.cyan).frame(width: 38, height: 38)
+            if tab == .atlas {
+                Button { sky.fit(); haptic(.light) } label: {
+                    Image(systemName: "scope").font(.system(size: 17)).foregroundStyle(Neon.muted).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle()).accessibilityLabel("Fit everything")
             }
-            .buttonStyle(PressStyle()).accessibilityLabel("Search")
-            Button { capturing = true; captureFocus = true } label: {
-                Image(systemName: "plus").font(.system(size: 15, weight: .bold)).foregroundStyle(Color(hex: 0x0A0A00))
-                    .frame(width: 38, height: 34).background(Neon.yellow, in: Chamfer(cut: 7)).shadow(color: Neon.yellow.opacity(0.35), radius: 8)
-            }
-            .buttonStyle(PressStyle()).accessibilityLabel("Capture")
         }
         .foregroundStyle(Neon.text)
         .padding(.horizontal, 18).frame(height: 56)
         .background(LinearGradient(colors: [.black.opacity(0.85), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .top))
     }
 
-    private var bottom: some View {
-        VStack(spacing: 10) {
+    private func bottom(_ geo: GeometryProxy) -> some View {
+        VStack(spacing: 8) {
+            if searching { searchResults(geo).transition(.opacity.combined(with: .offset(y: 10))) }
             if panel == nil { toastView }
-            if capturing { captureBar } else { tabs }
+            if capturing { captureBar }
+            else if searching { searchField }
+            else { thumbBar; tabs }
         }
-        .padding(.bottom, 6)
+        .padding(.bottom, 2)
+    }
+
+    /// Search and capture sit where a thumb rests, not up by the notch.
+    private var thumbBar: some View {
+        HStack(spacing: 10) {
+            Button { withAnimation(Neon.easeOut) { searching = true }; searchFocus = true; haptic(.light) } label: {
+                HStack(spacing: 10) {
+                    Text(">").font(.mono(16)).foregroundStyle(Neon.cyan)
+                    Text("search or jump to").font(.mono(14)).foregroundStyle(Neon.muted)
+                    Spacer()
+                }
+                .padding(.horizontal, 14).frame(height: 48)
+                .background(Neon.plate, in: Chamfer(cut: 10))
+                .overlay(Chamfer(cut: 10).stroke(Neon.hairStrong, lineWidth: 1))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle()).accessibilityLabel("Search")
+            Button { capturing = true; captureFocus = true; haptic(.light) } label: {
+                Image(systemName: "plus").font(.system(size: 19, weight: .bold)).foregroundStyle(Color(hex: 0x0A0A00))
+                    .frame(width: 54, height: 48).background(Neon.yellow, in: Chamfer(cut: 10)).shadow(color: Neon.yellow.opacity(0.35), radius: 10)
+            }
+            .buttonStyle(PressStyle()).accessibilityLabel("Capture")
+            .contextMenu {
+                Button("Quick capture", systemImage: "bolt") { capturing = true; captureFocus = true }
+                Button("New full memory", systemImage: "square.and.pencil") { panel = .edit(nil) }
+            }
+        }
+        .padding(.horizontal, 14)
     }
 
     private var tabs: some View {
         HStack(spacing: 0) {
             ForEach(Tab.allCases, id: \.self) { t in
-                Button { tab = t; if t != .atlas { searching = false } } label: {
+                Button { if tab != t { tab = t; haptic(.selection) } } label: {
                     HStack(spacing: 5) {
                         Text(String(format: "%02d", t.rawValue + 1)).font(.mono(9)).foregroundStyle(Neon.faint)
-                        Text(t.title.uppercased()).font(.display(13, .bold)).tracking(2)
+                        Text(t.title.uppercased()).font(.display(14, .bold)).tracking(2)
                             .foregroundStyle(tab == t ? Neon.text : Neon.muted)
                         if t == .trash, !vault.trash.isEmpty { Text("\(vault.trash.count)").font(.mono(9)).foregroundStyle(Neon.yellow).baselineOffset(6) }
                     }
-                    .frame(maxWidth: .infinity).frame(height: 40)
+                    .frame(maxWidth: .infinity).frame(height: 52)
+                    // The whole tab is the target, not just its letters.
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
             }
@@ -148,7 +183,7 @@ struct RootView: View {
             }
         }
         .overlay(alignment: .bottom) { Rectangle().fill(Neon.hair).frame(height: 1) }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 12)
     }
 
     private var captureBar: some View {
@@ -163,48 +198,55 @@ struct RootView: View {
                 TextField("", text: $captureText, prompt: Text("watchlist: Frieren · or anything for today").foregroundStyle(Neon.faint))
                     .font(.mono(15)).foregroundStyle(Neon.text).focused($captureFocus).submitLabel(.done)
                     .onSubmit(capture)
-                Button { capturing = false; captureText = "" } label: { Image(systemName: "xmark").foregroundStyle(Neon.muted) }
+                Button { endCapture() } label: { Image(systemName: "xmark").foregroundStyle(Neon.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
             }
         }
         .padding(14).background(Neon.plate, in: Chamfer(cut: 12))
         .overlay(Chamfer(cut: 12).stroke(Neon.hairStrong, lineWidth: 1))
         .padding(.horizontal, 12)
-        .onChange(of: captureFocus) { if !captureFocus && captureText.isEmpty { capturing = false } }
     }
+
+    private func endCapture() { captureFocus = false; captureText = ""; capturing = false }
 
     // MARK: Search
 
-    private func searchPanel(_ geo: GeometryProxy) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Text(">").font(.mono(18)).foregroundStyle(Neon.cyan).shadow(color: Neon.cyan, radius: 4)
-                TextField("", text: $query, prompt: Text("search your memory").foregroundStyle(Neon.faint))
-                    .font(.mono(16)).foregroundStyle(Neon.text).focused($searchFocus).autocorrectionDisabled().textInputAutocapitalization(.never)
-                    .submitLabel(.search)
-                Button("ESC") { closeSearch(keep: false) }.font(.mono(11)).foregroundStyle(Neon.muted)
-            }
-            .padding(.horizontal, 16).frame(height: 52)
-            .overlay(alignment: .bottom) { Rectangle().fill(Neon.hair).frame(height: 1) }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if !results.isEmpty {
-                        Button { closeSearch(keep: true) } label: {
-                            HStack { Image(systemName: "scope"); Text("SHOW \(results.count) ON MAP"); Spacer() }
-                                .font(.mono(11)).tracking(1).foregroundStyle(Neon.cyan).padding(.horizontal, 16).frame(height: 40)
-                        }
-                    }
-                    ForEach(query.isEmpty ? Array(vault.notes.prefix(8)) : results) { n in
-                        Button { closeSearch(keep: false); openNote(n.id) } label: { resultRow(n) }.buttonStyle(PressStyle())
-                    }
-                    if !query.isEmpty, results.isEmpty { Text("No memory matches that.").font(.mono(12)).foregroundStyle(Neon.muted).padding(30).frame(maxWidth: .infinity) }
-                }
-            }
-            .frame(maxHeight: geo.size.height * 0.4)
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Text(">").font(.mono(18)).foregroundStyle(Neon.cyan).shadow(color: Neon.cyan, radius: 4)
+            TextField("", text: $query, prompt: Text("search your memory").foregroundStyle(Neon.faint))
+                .font(.mono(16)).foregroundStyle(Neon.text).focused($searchFocus).autocorrectionDisabled().textInputAutocapitalization(.never)
+                .submitLabel(.search).onSubmit { if !results.isEmpty { closeSearch(keep: true) } }
+            Button { closeSearch(keep: false) } label: { Image(systemName: "xmark").foregroundStyle(Neon.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                .accessibilityLabel("Close search")
         }
+        .padding(.leading, 16).frame(height: 54)
+        .background(Neon.plate, in: Chamfer(cut: 12))
+        .overlay(Chamfer(cut: 12).stroke(Neon.hairStrong, lineWidth: 1))
+        .padding(.horizontal, 12)
+        .onChange(of: query) { runSearch() }
+    }
+
+    private func searchResults(_ geo: GeometryProxy) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if !results.isEmpty {
+                    Button { closeSearch(keep: true) } label: {
+                        HStack { Image(systemName: "scope"); Text("SHOW \(results.count) ON MAP"); Spacer() }
+                            .font(.mono(11)).tracking(1).foregroundStyle(Neon.cyan).padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
+                    }
+                }
+                ForEach(query.isEmpty ? Array(vault.notes.prefix(8)) : results) { n in
+                    Button { closeSearch(keep: false); openNote(n.id) } label: { resultRow(n) }.buttonStyle(PressStyle())
+                }
+                if !query.isEmpty, results.isEmpty { Text("No memory matches that.").font(.mono(12)).foregroundStyle(Neon.muted).padding(30).frame(maxWidth: .infinity) }
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .frame(maxHeight: geo.size.height * 0.38)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Neon.plate, in: Chamfer(cut: 14))
         .overlay(Chamfer(cut: 14).stroke(Neon.hairStrong, lineWidth: 1))
-        .padding(.horizontal, 10).padding(.top, 60)
-        .onChange(of: query) { runSearch() }
+        .padding(.horizontal, 12)
     }
 
     private func resultRow(_ n: Note) -> some View {
@@ -217,7 +259,7 @@ struct RootView: View {
             Spacer(minLength: 0)
             Text(n.kind.single.uppercased()).font(.mono(9)).tracking(1.2).foregroundStyle(n.kind.color.opacity(0.8))
         }
-        .padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 11).contentShape(Rectangle())
     }
 
     private func highlight(_ s: String) -> AttributedString {
@@ -259,7 +301,7 @@ struct RootView: View {
 
     private func tapSky(_ hit: Int?) {
         if let hit {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            haptic(.light)
             openNote(sky.stars[hit].id)
         } else if panel != nil {
             panel = nil
@@ -286,7 +328,7 @@ struct RootView: View {
     }
 
     private func deleted(_ note: Note) {
-        panel = nil
+        panel = nil; haptic(.warning)
         show("Deleted “\(note.title)”.", action: "Undo") {
             guard let t = vault.trashed(id: note.id) else { return }
             do { let n = try vault.restore(t); openNote(n.id) } catch { show(error.localizedDescription) }
@@ -297,6 +339,7 @@ struct RootView: View {
         do {
             let n = try vault.capture(captureText)
             captureText = ""; capturing = false; captureFocus = false
+            haptic(.success)
             show("Added to \(n.title).")
         } catch { show(error.localizedDescription) }
     }
@@ -309,8 +352,8 @@ struct RootView: View {
     /// Keep fitting and focusing inside the part of the sky that is not covered.
     private func updateInsets(_ geo: GeometryProxy) {
         let h = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
-        sky.insets = EdgeInsets(top: searching ? h * 0.5 : geo.safeAreaInsets.top + 70, leading: 16,
-                                bottom: panel == nil ? geo.safeAreaInsets.bottom + 70 : h * (detent == .large ? 0.9 : 0.55) + 10, trailing: 16)
+        let covered = searching ? h * 0.72 : panel != nil ? h * (detent == .large ? 0.9 : 0.55) + 10 : geo.safeAreaInsets.bottom + 130
+        sky.insets = EdgeInsets(top: geo.safeAreaInsets.top + 70, leading: 16, bottom: covered, trailing: 16)
     }
 
     // MARK: Toast
@@ -349,12 +392,15 @@ struct LibraryView: View {
     @Environment(Vault.self) private var vault
     var open: (String) -> Void
     @State private var filter = ""
+    @State private var picking = false
+    @State private var pickError: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Eyebrow(text: "Library")
                 Text("EVERYTHING YOU KNOW").font(.display(30, .bold)).tracking(1).foregroundStyle(Neon.text).padding(.top, 2)
+                vaultRow
                 HStack(spacing: 8) {
                     Text(">").font(.mono(14)).foregroundStyle(Neon.cyan)
                     TextField("", text: $filter, prompt: Text("filter…").foregroundStyle(Neon.faint)).font(.mono(14)).foregroundStyle(Neon.text)
@@ -379,6 +425,37 @@ struct LibraryView: View {
             .padding(.horizontal, 20).padding(.bottom, 90)
         }
         .refreshable { vault.reload() }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
+            do { try vault.connect(folder: result.get()); pickError = nil } catch { pickError = error.localizedDescription }
+        }
+    }
+
+    /// Where the memories live. Picking the "Memory Atlas" folder in iCloud Drive shares them with the Mac.
+    private var vaultRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Spark(color: vault.inCloud ? Neon.cyan : Neon.yellow, size: 9)
+                VStack(alignment: .leading, spacing: 2) {
+                    Eyebrow(text: "Vault")
+                    Text(vault.inCloud ? "iCloud Drive / \(vault.root?.lastPathComponent ?? "")" : "On this phone only")
+                        .font(.display(15, .bold)).foregroundStyle(Neon.text)
+                }
+                Spacer()
+                Button(vault.inCloud ? "CHANGE" : "CONNECT") { picking = true }
+                    .font(.display(12, .bold)).tracking(1.6).foregroundStyle(vault.inCloud ? Neon.muted : Color(hex: 0x0A0A00))
+                    .padding(.horizontal, 12).frame(height: 30)
+                    .background(vault.inCloud ? Color.clear : Neon.yellow, in: Chamfer(cut: 6))
+                    .buttonStyle(PressStyle())
+            }
+            if !vault.inCloud {
+                Text("Pick the Memory Atlas folder in iCloud Drive to share memories with your Mac, Claude and Codex.")
+                    .font(.read(13)).foregroundStyle(Neon.muted)
+            }
+            if let pickError { Text(pickError).font(.mono(11)).foregroundStyle(Neon.magenta) }
+        }
+        .padding(12).background(Neon.cyan.opacity(0.04))
+        .overlay(alignment: .leading) { Rectangle().fill(vault.inCloud ? Neon.cyan : Neon.yellow).frame(width: 2) }
+        .padding(.top, 14)
     }
 
     private func group(_ title: String, _ c: Color, _ notes: [Note]) -> some View {
@@ -441,5 +518,16 @@ struct TrashView: View {
             }
             .padding(.horizontal, 20).padding(.bottom, 90)
         }
+    }
+}
+
+enum Haptic { case light, selection, success, warning }
+
+func haptic(_ kind: Haptic) {
+    switch kind {
+    case .light: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    case .selection: UISelectionFeedbackGenerator().selectionChanged()
+    case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
+    case .warning: UINotificationFeedbackGenerator().notificationOccurred(.warning)
     }
 }
