@@ -156,19 +156,6 @@ def test_auto_link_on_create_only(atlas):
     assert short["links"] == []
 
 
-def test_force_import_keeps_atlas_memories(atlas, tmp_path, monkeypatch):
-    vault = tmp_path / "obsidian"; vault.mkdir(); (vault / "old.md").write_text("from obsidian")
-    monkeypatch.setattr(atlas, "VAULT", vault)
-    atlas.import_vault()
-    mine = atlas.save_note({"title": "made here", "kind": "memory", "body": "keep me"})
-    atlas.toggle_pin(mine["id"])
-    atlas.import_vault(force=True)
-    db = atlas.connect()
-    assert db.execute("SELECT count(*) FROM revisions WHERE note_id=?", (mine["id"],)).fetchone()[0] >= 1
-    assert db.execute("SELECT 1 FROM pinned WHERE note_id=?", (mine["id"],)).fetchone()
-    assert db.execute("SELECT 1 FROM notes WHERE title='old'").fetchone()
-
-
 def test_vault_edits_persist_and_deleted_files_delete(atlas):
     n = atlas.save_note({"title": "edited outside", "kind": "memory", "body": "before"})
     path = Path(atlas.connect().execute("SELECT source_key FROM notes WHERE id=?", (n["id"],)).fetchone()[0])

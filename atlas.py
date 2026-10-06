@@ -30,7 +30,6 @@ VAULT_SETTING = DATA_DIR / "vault-path"
 ATLAS_VAULT = Path(VAULT_SETTING.read_text().split("\n")[0].strip()).expanduser() if VAULT_SETTING.is_file() else DATA_DIR / "Vault"
 TRASH = ATLAS_VAULT / ".trash"  # Obsidian's own vault trash folder, so both apps agree on where deleted notes go
 STATE = ATLAS_VAULT / ".atlas" / "state.json"  # pins and Health dismissals, shared with the iPhone app
-VAULT = Path.home() / "Documents" / "Obsidian Vault"
 SCHEMA = """
 PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS notes (
@@ -211,84 +210,6 @@ def sort_note(db, title, body, note_id=None):
     return next((r["collection"] for r in rows if r["id"] == near), None)
 
 
-def import_vault(force=False):
-    if not VAULT.exists():
-        raise SystemExit(f"Vault not found: {VAULT}")
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    backup_dir = DATA_DIR / "backups"
-    backup_dir.mkdir(exist_ok=True)
-    backup = backup_dir / ("obsidian-vault-" + datetime.now().strftime("%Y%m%d-%H%M%S"))
-    if not any(backup_dir.glob("obsidian-vault-*")):
-        shutil.copytree(VAULT, backup, symlinks=False, ignore=shutil.ignore_patterns(".obsidian"))
-    db = connect()
-    count_before = db.execute("SELECT count(*) FROM notes").fetchone()[0]
-    if count_before and not force:
-        print(f"Database already contains {count_before} notes; import skipped (use --force to reimport).")
-        db.close(); return
-    if force:
-        # Only Obsidian imports are refreshed; memories whose file lives in the Atlas vault were made or edited here and stay.
-        imported_ids=[r[0] for r in db.execute("SELECT id,source_key FROM notes WHERE source_key IS NOT NULL") if ATLAS_VAULT not in Path(r[1]).parents]
-        if imported_ids:
-            marks=",".join("?" for _ in imported_ids)
-            db.execute(f"DELETE FROM note_search WHERE note_id IN ({marks})",imported_ids)
-            db.execute(f"DELETE FROM revisions WHERE note_id IN ({marks})",imported_ids)
-            db.execute(f"DELETE FROM activity WHERE note_id IN ({marks})",imported_ids)
-            db.execute(f"DELETE FROM edges WHERE source_id IN ({marks}) OR target_id IN ({marks})",imported_ids+imported_ids)
-            db.execute(f"DELETE FROM notes WHERE id IN ({marks})",imported_ids)
-    candidates = []
-    # os.walk with followlinks is required: the live memory collections are vault symlinks.
-    for directory, dirs, files in os.walk(VAULT, followlinks=True):
-        dirs[:] = [name for name in dirs if name != ".obsidian"]
-        for name in files:
-            path = Path(directory) / name
-            if path.suffix.lower() in {".md", ".html", ".pdf", ".canvas", ".base"}:
-                candidates.append(path)
-    seen = {}
-    source_to_id = {}
-    for path in sorted(candidates, key=lambda p: str(p).lower()):
-        try:
-            raw = path.read_bytes()
-            rel = str(path.relative_to(VAULT)) if VAULT in path.parents else str(path)
-            key = str(path.resolve())
-            title = path.stem
-            if path.suffix.lower() == ".pdf":
-                body = f"PDF attachment imported from {rel}. Open the attachment from this memory page."
-                attachment = raw
-            else:
-                body = raw.decode("utf-8", errors="replace")
-                attachment = None
-            mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-            base_id = "n-" + hashlib.sha1(key.encode()).hexdigest()[:14]
-            # Resolving symlinks is intentional: the displayed logical location is preserved in source.
-            note_id = upsert_note(db, title, body, kind_for(Path(rel)), rel, key, mime, attachment, base_id, action="import")
-            source_to_id[key] = note_id
-            seen[title.lower()] = note_id
-        except (OSError, sqlite3.Error) as exc:
-            print(f"Skipping {path}: {exc}", file=sys.stderr)
-    # Turn Obsidian wiki links into navigable graph edges.
-    rows = db.execute("SELECT id,body,source_key FROM notes").fetchall()
-    aliases = {}
-    canonical = {}
-    for row in db.execute("SELECT id,title,source,source_key FROM notes"):
-        aliases.setdefault(row["title"].casefold(), []).append(row["id"])
-        if row["source"]: aliases.setdefault(Path(row["source"]).stem.casefold(), []).append(row["id"])
-        if row["source_key"]: canonical[str(Path(row["source_key"]).resolve()).casefold()] = row["id"]
-    for row in rows:
-        for target in re.findall(r"\[\[([^\]|#]+)", row["body"]):
-            target_name=Path(target.strip()).stem
-            target_id=None
-            if row["source_key"]:
-                sibling=(Path(row["source_key"]).parent/(target_name+".md")).resolve()
-                target_id=canonical.get(str(sibling).casefold())
-            matches=set(aliases.get(target_name.casefold(),[]))
-            if not target_id and len(matches)==1: target_id=next(iter(matches))
-            if target_id and target_id != row["id"]:
-                db.execute("INSERT OR IGNORE INTO edges(source_id,target_id,label) VALUES(?,?, 'wikilink')", (row["id"], target_id))
-    db.commit()
-    print(f"Imported {len(candidates)} vault items into {DB_PATH}; backup: {backup}")
-    db.close()
-
-
 def get_note(note_id):
     db = connect()
     sync_vault(db)
@@ -414,7 +335,7 @@ def health_action(data):
         if not keep or not drop: db.close(); raise ValueError("memory not found")
         db.close()
         # Save the merged text first so undo restores the kept memory's own links, then delete the duplicate.
-        merged = save_note({"id": keep["id"], "title": keep["title"], "kind": keep["kind"], "body": keep["body"].rstrip() + f"\n\n## Merged from {drop['title']}\n\n" + semantic.FRONT.sub("", drop["body"]).strip()})
+        save_note({"id": keep["id"], "title": keep["title"], "kind": keep["kind"], "body": keep["body"].rstrip() + f"\n\n## Merged from {drop['title']}\n\n" + semantic.FRONT.sub("", drop["body"]).strip()})
         db = connect(); moved = []
         for e in db.execute("SELECT source_id,target_id,label FROM edges WHERE source_id=? OR target_id=?", (drop["id"], drop["id"])).fetchall():
             src, dst = (keep["id"], e["target_id"]) if e["source_id"] == drop["id"] else (e["source_id"], keep["id"])
@@ -1007,10 +928,9 @@ def mcp():
 
 
 def main():
-    parser=argparse.ArgumentParser(); parser.add_argument("command",choices=["serve","mcp","import","export-vault","stats"],nargs="?",default="serve"); parser.add_argument("--port",type=int,default=8764); parser.add_argument("--force",action="store_true"); args=parser.parse_args()
+    parser=argparse.ArgumentParser(); parser.add_argument("command",choices=["serve","mcp","export-vault","stats"],nargs="?",default="serve"); parser.add_argument("--port",type=int,default=8764); args=parser.parse_args()
     if args.command=="serve": serve(port=args.port)
     elif args.command=="mcp": mcp()
-    elif args.command=="import": import_vault(args.force)
     elif args.command=="export-vault": export_vault()
     elif args.command=="stats":
         db=connect(); print(json.dumps({"notes":db.execute("select count(*) from notes").fetchone()[0],"edges":db.execute("select count(*) from edges").fetchone()[0]})); db.close()

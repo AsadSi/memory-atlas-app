@@ -106,11 +106,6 @@ tester, then get each build without review. Builds expire after 90 days.
 
 ## First-time setup
 
-`python3 atlas.py import` imports the Obsidian vault into SQLite and creates a
-recoverable copy in `~/Documents/Memory Atlas/backups/`. Import is skipped when
-the database already has notes. Use `--force` to refresh imported vault items
-from the current vault; memories created directly in Atlas are kept.
-
 `python3 scripts/install.py` adds the `memory-atlas` stdio MCP server to Claude Code and
 Codex and adds a short user-level instruction telling both assistants to use
 the shared memory. Existing configuration is backed up before it changes.
