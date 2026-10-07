@@ -213,3 +213,10 @@ func ago(_ date: Date) -> String {
     if s < 86400 * 7 { return "\(Int(s / 86400)) d ago" }
     return date.formatted(.dateTime.day().month(.abbreviated).year())
 }
+
+/// Each collection's own colour, so its constellation on the map and its card in the Library match.
+/// By place in the sorted names; the same list is in static/app.js `COLL`.
+private let collectionHues: [UInt32] = [0xFFC27A, 0x7FE0C8, 0xC7A6FF, 0x9FD8FF, 0xF5E27A, 0xFF8A65, 0xA8E67A, 0xFF9FD0]
+func collectionColor(_ name: String, in names: [String]) -> Color {
+    Color(hex: collectionHues[(names.firstIndex(of: name) ?? 0) % collectionHues.count])
+}

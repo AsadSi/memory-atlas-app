@@ -34,8 +34,7 @@
 
   <div class="hud hud-bottom">
     <div class="tabs" role="tablist" aria-label="View">
-            <button role="tab" class="press" data-view="notes" aria-selected="true">Notes</button>
-      <button role="tab" class="press" data-view="atlas" aria-selected="false">Atlas</button>
+      <button role="tab" class="press" data-view="atlas" aria-selected="true">Atlas</button>
       <button role="tab" class="press" data-view="library" aria-selected="false">Library</button>
       <button role="tab" class="press" data-view="activity" aria-selected="false">Changes</button>
       <button role="tab" class="press" data-view="health" aria-selected="false">Health<sup id="health-count"></sup></button>
@@ -87,6 +86,7 @@
       <div class="sheet-head">
         <div><div class="label" id="sheet-label">Library</div><h2 id="sheet-title">Everything you know</h2></div>
         <div class="sheet-tools">
+          <div class="seg" id="grouping" role="group" aria-label="Group by"><button class="press" data-by="type">Types</button><button class="press" data-by="coll">Collections</button></div>
           <input id="library-filter" type="search" placeholder="Filter" autocomplete="off" spellcheck="false">
           <button id="undo" class="btn press hidden">↶ Undo latest</button>
           <button id="new-memory" class="btn press hidden">+ New memory</button>

@@ -1,5 +1,8 @@
 'use strict'
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)]
+// Each collection's own colour, by place in the sorted names; the same list is in ios Theme.swift `collectionHues`.
+const COLL=['#ffc27a','#7fe0c8','#c7a6ff','#9fd8ff','#f5e27a','#ff8a65','#a8e67a','#ff9fd0']
+const collColor=c=>COLL[Math.max(0,(S.collNames||[]).indexOf(c))%COLL.length]
 const KINDS={memory:['Memories','#8ab4ff'],history:['History','#b4a0f0'],personal:['Personal notes','#ff6b81'],rule:['Rules','#e6d08a'],playbook:['Playbooks','#8ed8b0'],document:['Documents','#f0b07a'],note:['Notes','#a1a1aa']}
 const ONE={memory:'Memory',history:'History',personal:'Personal note',rule:'Rule',playbook:'Playbook',document:'Document',note:'Note'},one=k=>ONE[k]||k
 const AGENTS={claude:'#f0b07a',codex:'#e6d08a',you:'#f2f2f4'},agentColor=a=>AGENTS[a]||'#f2f2f4'
@@ -41,8 +44,9 @@ function setGraph(g){
   S.nodes.forEach(n=>{n.deg=0;n.nbs=new Set()});S.edges.forEach(e=>{e.a.deg++;e.b.deg++;e.a.nbs.add(e.b);e.b.nbs.add(e.a)});S.nodes.forEach(n=>n.nb=n.nbs.size)
   // Your own notes are the brighter stars, and each collection gathers into its own small constellation.
   S.anchor=anchor
-  const colls=[...new Set(S.nodes.filter(n=>n.kind==='personal'&&n.collection).map(n=>n.collection))].sort(),[px,py]=anchor.personal||[0,0]
-  S.coll=Object.fromEntries(colls.map((c,i)=>{const a=i/colls.length*Math.PI*2;return [c,[px+Math.cos(a)*(50+colls.length*16),py+Math.sin(a)*(50+colls.length*16)]]}))
+  const colls=S.collNames=[...new Set(S.nodes.filter(n=>n.kind==='personal'&&n.collection).map(n=>n.collection))].sort(),[px,py]=anchor.personal||[0,0],ring=80+colls.length*22
+  S.coll=Object.fromEntries(colls.map((c,i)=>{const a=i/colls.length*Math.PI*2;return [c,[px+Math.cos(a)*ring,py+Math.sin(a)*ring]]}))
+  $('#collections').innerHTML=colls.map(c=>`<option value="${esc(c)}">`).join('')
   for(const n of S.nodes){n.r=3+Math.sqrt(n.deg)*1.7+(n.kind==='personal'?2.2:0)
     if(n.fresh){n.fresh=false;const nb=S.edges.find(e=>(e.a===n&&!e.b.fresh)||(e.b===n&&!e.a.fresh));const src=nb?(nb.a===n?nb.b:nb.a):null
       const [ax,ay]=src?[src.x,src.y]:home(n);n.x=ax+(Math.random()-.5)*14;n.y=ay+(Math.random()-.5)*14}}
@@ -62,7 +66,8 @@ function tick(){
   for(const e of S.edges){if(!visible(e.a)||!visible(e.b))continue
     const dx=e.b.x-e.a.x,dy=e.b.y-e.a.y,d=Math.hypot(dx,dy)||1,s=(d-70)/d*a*.5/Math.min(e.a.deg,e.b.deg)
     e.a.vx+=dx*s;e.a.vy+=dy*s;e.b.vx-=dx*s;e.b.vy-=dy*s}
-  for(const n of N){const [ax,ay]=home(n);const pull=n.deg>2?.008:.05
+  // Notes in a collection hold to it harder, so each one reads as its own cluster.
+  for(const n of N){const [ax,ay]=home(n),grouped=n.kind==='personal'&&n.collection,pull=grouped?(n.deg>2?.03:.08):n.deg>2?.008:.05
     n.vx+=(ax-n.x)*pull*a;n.vy+=(ay-n.y)*pull*a
     if(n.pin){n.x=n.pin[0];n.y=n.pin[1];n.vx=n.vy=0;continue}
     n.vx*=.6;n.vy*=.6;n.x+=n.vx;n.y+=n.vy}
@@ -70,13 +75,18 @@ function tick(){
 }
 
 const home=n=>(n.kind==='personal'&&S.coll?.[n.collection])||S.anchor?.[n.kind]||[0,0]
-// The point a fraction p of the way along the path through these stars.
-function along(ns,p){const seg=ns.slice(1).map((n,i)=>Math.hypot(n.x-ns[i].x,n.y-ns[i].y));let r=p*seg.reduce((a,b)=>a+b,0)
-  for(let i=0;i<seg.length;i++){if(r<=seg[i]){const q=seg[i]?r/seg[i]:0;return [ns[i].x+(ns[i+1].x-ns[i].x)*q,ns[i].y+(ns[i+1].y-ns[i].y)*q]}r-=seg[i]}
-  return [ns.at(-1).x,ns.at(-1).y]}
+// The lines of a minimum spanning tree through these stars (Prim's), as pairs.
+function tree(ns){const out=[],inT=new Set([0]),best=ns.map(n=>Math.hypot(n.x-ns[0].x,n.y-ns[0].y)),from=ns.map(()=>0)
+  while(inT.size<ns.length){let j=-1;for(let i=0;i<ns.length;i++)if(!inT.has(i)&&(j<0||best[i]<best[j]))j=i
+    inT.add(j);out.push([ns[from[j]],ns[j]])
+    for(let i=0;i<ns.length;i++)if(!inT.has(i)){const d=Math.hypot(ns[i].x-ns[j].x,ns[i].y-ns[j].y);if(d<best[i]){best[i]=d;from[i]=j}}}
+  return out}
 const constellations=()=>{const by={};for(const n of S.nodes)if(n.kind==='personal'&&n.collection&&n.vis>.01)(by[n.collection]=by[n.collection]||[]).push(n);return by}
 
-function focusSet(){const f=S.hover||S.selected;if(!f)return S.match;const set=new Set([f]);for(const e of S.edges){if(e.a===f)set.add(e.b);if(e.b===f)set.add(e.a)}return set}
+function focusSet(){const f=S.hover||S.selected;if(!f)return S.match;const set=new Set([f]);for(const e of S.edges){if(e.a===f)set.add(e.b);if(e.b===f)set.add(e.a)}
+  // A star in a collection keeps its whole constellation lit.
+  if(f.kind==='personal'&&f.collection)for(const n of S.nodes)if(n.kind==='personal'&&n.collection===f.collection)set.add(n)
+  return set}
 
 let raf=0,last=0,busy=false
 function wake(){if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
@@ -119,18 +129,17 @@ function draw(t,dt){
     ctx.beginPath();ctx.moveTo(e.a.x,e.a.y);ctx.lineTo(e.b.x,e.b.y);ctx.stroke()
     if(hot&&!reduced){const from=(S.hover||S.selected)===e.a?e.a:e.b,to=from===e.a?e.b:e.a,p=(t*.00045+((e.a.deg*7+e.b.deg*3)%10)/10)%1
       ctx.globalAlpha=v*Math.sin(p*Math.PI);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(from.x+(to.x-from.x)*p,from.y+(to.y-from.y)*p,1.6/Math.sqrt(k),0,7);ctx.fill()}}
-  // collections: a faint dashed line through each one's stars. The one holding the star in focus lights up,
-  // its dashes flow and a spark runs through it, as a focused link does; the rest step back.
+  // Each collection is drawn as a constellation in its own colour: lines joining its nearest stars (a minimum
+  // spanning tree, so no line crosses the cluster), a ring on each member, and its name and size above. The one
+  // holding the star in focus lights up and sparks run along its lines.
   const lead=S.hover||S.selected
-  ctx.setLineDash([3/k,4/k])
-  for(const ns of Object.values(constellations())){if(ns.length<2)continue;ns.sort((a,b)=>a.title.localeCompare(b.title))
-    const v=Math.min(...ns.map(n=>n.vis)),hot=lead&&ns.includes(lead)
-    ctx.globalAlpha=v*(hot?.8:focus?.06:.32);ctx.strokeStyle=color('personal');ctx.lineWidth=(hot?1.2:.9)/Math.sqrt(k)
-    ctx.lineDashOffset=hot&&!reduced?-t*.012/k:0
-    ctx.beginPath();ns.forEach((n,i)=>i?ctx.lineTo(n.x,n.y):ctx.moveTo(n.x,n.y));ctx.stroke()
-    if(hot&&!reduced){const p=(t*.00022)%1,[x,y]=along(ns,p);ctx.globalAlpha=v*Math.sin(p*Math.PI);ctx.fillStyle='#fff'
-      ctx.beginPath();ctx.arc(x,y,1.7/Math.sqrt(k),0,7);ctx.fill()}}
-  ctx.setLineDash([]);ctx.lineDashOffset=0
+  for(const [c,ns] of Object.entries(constellations())){const v=Math.min(...ns.map(n=>n.vis)),hot=lead&&ns.includes(lead),base=v*(hot?.9:focus?.08:.5)
+    ctx.strokeStyle=collColor(c);ctx.globalAlpha=base;ctx.lineWidth=(hot?1.5:1.1)/Math.sqrt(k)
+    tree(ns).forEach(([a,b],i)=>{ctx.globalAlpha=base;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()
+      if(hot&&!reduced){const p=(t*.00035+i/7)%1;ctx.globalAlpha=v*Math.sin(p*Math.PI);ctx.fillStyle='#fff'
+        ctx.beginPath();ctx.arc(a.x+(b.x-a.x)*p,a.y+(b.y-a.y)*p,1.7/Math.sqrt(k),0,7);ctx.fill();busy=true}})
+    ctx.globalAlpha=base*.9;ctx.lineWidth=1/k
+    for(const n of ns){ctx.beginPath();ctx.arc(n.x,n.y,n.r*n.grow*2.3+3/k,0,7);ctx.stroke()}}
   // nodes
   // Glows add up, so stars that sit together light up the sky around them.
   ctx.globalCompositeOperation='lighter'
@@ -146,8 +155,10 @@ function draw(t,dt){
       for(const off of [0,.33,.66]){const q=(p*1.5+off)%1;ctx.globalAlpha=(1-p)*(1-q);ctx.beginPath();ctx.arc(n.x,n.y,r+easeOut(q)*38/k,0,7);ctx.stroke()};busy=true}}
     if(n.ripple){const p=(t-n.ripple)/700;if(p>=1)n.ripple=0;else{ctx.globalAlpha=(1-p)*.8;ctx.strokeStyle=c;ctx.lineWidth=1.5/k;ctx.beginPath();ctx.arc(n.x,n.y,r+easeOut(p)*40/k,0,7);ctx.stroke();busy=true}}}
   ctx.restore()
-  if(k>.45){ctx.font='10px Switzer, sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle=color('personal')
-    for(const [c,ns] of Object.entries(constellations())){const [x,y]=toScreen(ns.reduce((a,n)=>a+n.x,0)/ns.length,Math.min(...ns.map(n=>n.y)));ctx.globalAlpha=.75*Math.min(...ns.map(n=>n.vis))*(focus?.3:1);ctx.fillText(c,x,y-22)}}
+  if(k>.3){ctx.font='600 11px Switzer, sans-serif';ctx.letterSpacing='1.2px';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.shadowColor='rgba(0,0,0,.9)';ctx.shadowBlur=4
+    for(const [c,ns] of Object.entries(constellations())){const [x,y]=toScreen(ns.reduce((a,n)=>a+n.x,0)/ns.length,Math.min(...ns.map(n=>n.y)))
+      ctx.fillStyle=collColor(c);ctx.globalAlpha=.95*Math.min(...ns.map(n=>n.vis))*(!focus||ns.includes(S.hover||S.selected)?1:.3);ctx.fillText(`${c.toUpperCase()}  ${ns.length}`,x,y-26*Math.max(k,.6))}
+    ctx.shadowBlur=0;ctx.letterSpacing='0px'}
   drawLabels(focus,dt)
   readout()
   ctx.globalAlpha=1
@@ -389,14 +400,13 @@ cin.addEventListener('keydown',async e=>{if(e.key!=='Enter'||e.shiftKey||e.isCom
 const sheet=$('#sheet'),scrolls={}
 function setView(v){if(S.view!=='atlas')scrolls[S.view]=$('#sheet-body').scrollTop;if(v!==S.view)$('#library-filter').value='';S.view=v
   $$('[role=tab]').forEach(b=>{const on=b.dataset.view===v;b.setAttribute('aria-selected',on)})
-  document.body.classList.toggle('notes-view',v==='notes')
   const open=v!=='atlas';sheet.classList.toggle('open',open);sheet.setAttribute('aria-hidden',!open);document.body.classList.toggle('sheet-open',open)
   if(!open)return wake()
-  $('#sheet-label').textContent=({notes:'Your notes',library:'Library',activity:'Change log',health:'Maintenance'})[v]
-  $('#sheet-title').textContent=({notes:'Notes',library:'Everything you know',activity:'Recent changes',health:'Memory health'})[v]
-  $('#library-filter').classList.toggle('hidden',v!=='library'&&v!=='notes');$('#library-filter').placeholder=v==='notes'?'Search notes or a collection':'Filter'
+  $('#sheet-label').textContent=({library:'Library',activity:'Change log',health:'Maintenance'})[v]
+  $('#sheet-title').textContent=({library:'Everything you know',activity:'Recent changes',health:'Memory health'})[v]
+  $('#library-filter').classList.toggle('hidden',v!=='library');$('#grouping').classList.toggle('hidden',v!=='library')
   $('#undo').classList.toggle('hidden',v!=='activity');$('#new-memory').classList.toggle('hidden',v!=='library')
-  Promise.resolve(v==='notes'?renderNotes():v==='library'?renderLibrary():v==='activity'?renderActivity():renderHealth()).then(()=>{if(S.view===v)$('#sheet-body').scrollTop=scrolls[v]||0})}
+  Promise.resolve(v==='library'?renderLibrary():v==='activity'?renderActivity():renderHealth()).then(()=>{if(S.view===v)$('#sheet-body').scrollTop=scrolls[v]||0})}
 $$('[role=tab]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)))
 sheet.addEventListener('click',async e=>{const t=e.target.closest('[data-restore]');if(t){t.disabled=true;try{const n=await post('/api/undo',{id:t.dataset.restore});await load();renderActivity();toast(`Put back “${n.title}”.`)}catch(err){toast(err.message);t.disabled=false}return}
   // Orphan suggestions toggle; "Link selected" links every picked note at once.
@@ -409,7 +419,7 @@ sheet.addEventListener('click',async e=>{const t=e.target.closest('[data-restore
 const card=(n,i,_all,meta)=>`<button class="card reveal" data-id="${esc(n.id)}" style="--c:${color(n.kind)};--i:${Math.min(i,24)}"><span class="c-title">${esc(n.title)}</span><span class="c-ex">${esc(n.excerpt||'')}</span><span class="c-meta">${meta===''?'':esc(meta||one(n.kind))+' · '}${ago(n.updated_at)}</span></button>`
 const group=(k,label,items,c)=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b></div><div class="cards">${items.map(card).join('')}</div>`
 let filterTimer
-async function renderLibrary(){
+async function renderLibrary(){if(byColl)return renderNotes()
   const q=$('#library-filter').value.trim(),body=$('#sheet-body')
   if(q){let r;try{r=await api('/api/notes?'+new URLSearchParams({q}))}catch(e){return toast(e.message)}
     if($('#library-filter').value.trim()!==q)return
@@ -417,25 +427,30 @@ async function renderLibrary(){
   const by={};for(const n of S.notes)(by[n.kind]=by[n.kind]||[]).push(n)
   body.innerHTML=(S.notes.length?group('recent','Recently touched',S.notes.slice(0,4),'#e6d08a'):'<div class="empty">No memories yet. Create one to begin.</div>')+
     Object.keys(by).sort((a,b)=>by[b].length-by[a].length).map(k=>group(k,kindName(k),by[k],color(k))).join('')}
-$('#library-filter').addEventListener('input',()=>{clearTimeout(filterTimer);filterTimer=setTimeout(S.view==='notes'?renderNotes:renderLibrary,140)})
+$('#library-filter').addEventListener('input',()=>{clearTimeout(filterTimer);filterTimer=setTimeout(renderLibrary,140)})
+// The Library groups by type, or your own notes by collection; the choice stays.
+let byColl=false;try{byColl=localStorage.getItem('library.by')==='coll'}catch{}
+function setGrouping(on){byColl=on;S.collection=null;try{localStorage.setItem('library.by',on?'coll':'type')}catch{}
+  $$('#grouping button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.by==='coll')===on));$('#library-filter').placeholder=on?'Search notes or a collection':'Filter'}
+setGrouping(byColl)
+$('#grouping').addEventListener('click',e=>{const b=e.target.closest('[data-by]');if(b&&(b.dataset.by==='coll')!==byColl){setGrouping(!byColl);renderLibrary();$('#sheet-body').scrollTop=0}})
 $('#new-memory').addEventListener('click',()=>openEditor())
 
 /* ---------- Notes: your own notes, sorted into collections ---------- */
 // Inside one collection the cards don't repeat its name; elsewhere they say where each note is.
 const notesGroup=(label,items,c=color('personal'),extra='',inside=false)=>`<div class="group-head" style="--c:${c}"><i></i>${esc(label)} <b>${items.length}</b>${extra}</div><div class="cards">${items.map((n,i)=>card(n,i,0,inside?'':n.collection||'Unsorted')).join('')}</div>`
-const collCard=([name,items],i)=>`<button class="card coll reveal" data-coll="${esc(name)}" style="--c:${color('personal')};--i:${Math.min(i,24)}"><span class="c-title">${esc(name)}</span><span class="c-ex">${esc(items.slice(0,4).map(n=>n.title).join(' · '))}</span><span class="c-meta">${items.length} note${items.length===1?'':'s'} · ${ago(items[0].updated_at)}</span></button>`
+const collCard=([name,items],i)=>`<button class="card coll reveal" data-coll="${esc(name)}" style="--c:${color('personal')};--i:${Math.min(i,24)}"><span class="c-title"><i class="c-dot" style="--d:${collColor(name)}"></i>${esc(name)}</span><span class="c-ex">${esc(items.slice(0,4).map(n=>n.title).join(' · '))}</span><span class="c-meta">${items.length} note${items.length===1?'':'s'} · ${ago(items[0].updated_at)}</span></button>`
 async function renderNotes(){
   const q=$('#library-filter').value.trim(),body=$('#sheet-body');let mine
   try{mine=await api('/api/notes?'+new URLSearchParams({kind:'personal',limit:500}))}catch(e){return toast(e.message)}
-  if(S.view!=='notes'||$('#library-filter').value.trim()!==q)return
+  if(S.view!=='library'||!byColl||$('#library-filter').value.trim()!==q)return
   const by={};for(const n of mine)if(n.collection)(by[n.collection]=by[n.collection]||[]).push(n)
-  $('#collections').innerHTML=Object.keys(by).sort().map(c=>`<option value="${esc(c)}">`).join('')
   if(q){const lq=q.toLowerCase(),named=Object.keys(by).filter(c=>c.toLowerCase().includes(lq));let r
     try{r=await api('/api/notes?'+new URLSearchParams({q,kind:'personal'}))}catch(e){return toast(e.message)}
     if($('#library-filter').value.trim()!==q)return
     const shown=new Set(named.flatMap(c=>by[c].map(n=>n.id))),rest=r.filter(n=>!shown.has(n.id))
     body.innerHTML=named.map(c=>notesGroup(c,by[c],undefined,'',true)).join('')+(rest.length?notesGroup(named.length?'Other matches':`Best matches for “${q}”`,rest,'#8ab4ff'):'')||'<div class="empty">No note or collection matches that.</div>';return}
-  if(S.collection){body.innerHTML=`<button class="btn ghost press back" data-coll="">‹ All notes</button>`+notesGroup(S.collection,by[S.collection]||[],undefined,'',true);return}
+  if(S.collection){body.innerHTML=`<button class="btn ghost press back" data-coll="">‹ All collections</button>`+notesGroup(S.collection,by[S.collection]||[],undefined,'',true);return}
   const today=new Date().toDateString(),fresh=mine.filter(n=>new Date(n.created_at).toDateString()===today),loose=mine.filter(n=>!n.collection)
   // Today shows its newest row, so a busy day never pushes the collections down; the rest are one click away.
   const more=fresh.length>4?`<button class="press group-act" data-today-all>${S.allToday?'Show fewer':`Show all ${fresh.length} ›`}</button>`:''
@@ -562,15 +577,15 @@ $('#zoom-in').addEventListener('click',()=>flyTo(zoomBy(1.4),250))
 $('#zoom-out').addEventListener('click',()=>flyTo(zoomBy(1/1.4),250))
 $('#fit').addEventListener('click',()=>fit())
 document.addEventListener('keydown',e=>{
-  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(S.view==='notes')return $('#library-filter').focus();palette.classList.contains('open')?closePalette():openPalette();return}
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();palette.classList.contains('open')?closePalette():openPalette();return}
   if((e.metaKey||e.ctrlKey)&&e.shiftKey&&e.key.toLowerCase()==='n'){e.preventDefault();openCapture();return}
   if(e.key==='Escape'){if(capture.classList.contains('open'))return closeOverlay(capture);if(palette.classList.contains('open'))return closePalette();if(editing())return closeEditor();if(S.selected||S.note)return closeDrawer();if(S.match)return clearMatch()}
   if(e.target.closest('input,textarea,select'))return
-  if(e.key==='/'){e.preventDefault();S.view==='notes'?$('#library-filter').focus():openPalette()}
+  if(e.key==='/'){e.preventDefault();openPalette()}
   if(e.metaKey||e.ctrlKey||e.altKey)return
   if(e.key==='f')fit()
   if(e.key==='[')setNav(!S.nav)
-  if(/^[1-5]$/.test(e.key))setView(['notes','atlas','library','activity','health'][e.key-1])})
+  if(/^[1-4]$/.test(e.key))setView(['atlas','library','activity','health'][e.key-1])})
 addEventListener('resize',resize)
 
 async function load(){
@@ -578,9 +593,9 @@ async function load(){
     S.notes=notes;S.noteById=new Map(notes.map(n=>[n.id,n]));S.kinds=stats.kinds
     setGraph(graph);renderKinds()
     $('#stat-line').textContent=`${stats.total} nodes // ${stats.edges} links`
-    if(S.view==='library')renderLibrary();if(S.view==='notes')renderNotes()
+    if(S.view==='library')renderLibrary()
     renderHealth();renderPins();renderToday()}
   catch(e){toast('Could not load memory: '+e.message)}}
 
-resize();setView('notes');pollAI()
+resize();setView('atlas');pollAI()
 load().then(()=>{const id=new URLSearchParams(location.search).get('note');if(id){S.autoFit=false;setTimeout(()=>select(id,{push:false}),reduced?0:900)}})

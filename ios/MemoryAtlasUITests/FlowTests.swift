@@ -190,6 +190,8 @@ final class FlowTests: XCTestCase {
             app.buttons["Save note"].tap()
             sleep(1)
         }
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Library'")).firstMatch.tap()
+        app.buttons["Collections"].tap()
         snap(app, "notes-1-saved")
         let card = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Watch list' AND label CONTAINS ' notes'")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 3))
@@ -197,9 +199,9 @@ final class FlowTests: XCTestCase {
         card.tap()
         sleep(1)
         snap(app, "notes-2-collection")
-        app.buttons["‹ All notes"].tap()
-        // One search: the bottom bar filters the Notes page in place.
-        app.buttons["Search"].tap()
+        app.buttons["‹ All collections"].tap()
+        // The Library filter finds a whole collection by its name.
+        app.textFields["Filter"].tap()
         app.typeText("watch list")
         sleep(1)
         snap(app, "notes-3-search-collection")
@@ -219,20 +221,24 @@ final class FlowTests: XCTestCase {
         let fit = app.buttons["Fit everything"], library = app.scrollViews["library"]
 
         // A collection to swipe out of, made the way a person makes one.
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Library'")).firstMatch.tap()
+        app.buttons["Collections"].tap()
         var card = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Watch list' AND label CONTAINS ' notes'")).firstMatch
         if !card.waitForExistence(timeout: 2) {
             for text in ["watch naruto", "watch one piece"] { button(app, "New note").tap(); app.typeText(text); app.buttons["Save note"].tap(); sleep(1) }
+            app.buttons["Collections"].tap()
             card = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Watch list' AND label CONTAINS ' notes'")).firstMatch
         }
         card.tap()
-        XCTAssertTrue(app.buttons["‹ All notes"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["‹ All collections"].waitForExistence(timeout: 2))
         snap(app, "swipe-1-collection")
         drag(0.15, 0.85)
-        XCTAssertFalse(app.buttons["‹ All notes"].exists)
-        snap(app, "swipe-2-back-to-all-notes")
+        XCTAssertFalse(app.buttons["‹ All collections"].exists)
+        XCTAssertTrue(library.exists)
+        snap(app, "swipe-2-back-to-all-collections")
 
-        // Notes → Atlas → (right edge) Library → Trash, and back again.
-        drag(0.85, 0.15)
+        // Library → Atlas → (right edge) Library → Trash, and back again.
+        drag(0.15, 0.85)
         XCTAssertTrue(fit.waitForExistence(timeout: 2))
         snap(app, "swipe-3-atlas")
         drag(0.99, 0.5, y: 0.4)
@@ -245,8 +251,8 @@ final class FlowTests: XCTestCase {
         drag(0.15, 0.85)
         drag(0.15, 0.85)
         XCTAssertTrue(fit.waitForExistence(timeout: 2))
-        drag(0.01, 0.5, y: 0.4)
-        XCTAssertTrue(app.scrollViews["notes"].waitForExistence(timeout: 2))
+        drag(0.01, 0.5, y: 0.4)  // nothing before the Atlas
+        XCTAssertTrue(fit.exists)
 
         // A note, a link inside it, then swipe back through them and out. The map's search finds every type.
         app.buttons.containing(NSPredicate(format: "label CONTAINS 'Atlas'")).firstMatch.tap()

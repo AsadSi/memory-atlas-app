@@ -2,8 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Tab: Int, CaseIterable {
-    case notes, atlas, library, trash
-    var title: String { ["Notes", "Atlas", "Library", "Trash"][rawValue] }
+    case atlas, library, trash
+    var title: String { ["Atlas", "Library", "Trash"][rawValue] }
 }
 
 struct Toast: Equatable {
@@ -16,7 +16,7 @@ struct Toast: Equatable {
 struct RootView: View {
     @Environment(Vault.self) private var vault
     @State private var sky = Sky()
-    @State private var tab = Tab.notes
+    @State private var tab = Tab.atlas
     @State private var panel: Panel?
     @State private var detent = PresentationDetent.fraction(0.55)
     @State private var trail: [String] = []
@@ -32,6 +32,8 @@ struct RootView: View {
     @State private var toastRun: (() -> Void)?
     /// Types switched off in the filter row; the sky and the Library both honour it.
     @State private var hidden: Set<Kind> = []
+    /// The collection open in the Library, lifted here so a swipe right leaves it before it leaves the tab.
+    @State private var collection: String?
     @FocusState private var searchFocus: Bool
     @FocusState private var captureFocus: Bool
     @Environment(\.scenePhase) private var phase
@@ -51,8 +53,7 @@ struct RootView: View {
                     }
                     .ignoresSafeArea()
                 }
-                if tab == .notes { NotesView(filter: query, open: { closeSearch(keep: false, clear: false); openNote($0) }, next: { step(1) }, toast: { show($0) }).padding(.top, 8).transition(.opacity) }
-                if tab == .library { LibraryView(hidden: hidden, open: openNote, today: openToday, toast: { show($0) }).swipe(left: { step(1) }, right: { step(-1) }, follow: 0.35).padding(.top, 8).transition(.opacity) }
+                if tab == .library { LibraryView(hidden: hidden, collection: $collection, open: openNote, today: openToday, toast: { show($0) }).swipe(left: { step(1) }, right: { if collection != nil { collection = nil } else { step(-1) } }, follow: 0.35).padding(.top, 8).transition(.opacity) }
                 if tab == .trash { TrashView(toast: show).swipe(right: { step(-1) }, follow: 0.35).padding(.top, 8).transition(.opacity) }
                 if tab == .atlas { VStack(spacing: 0) { topBar; if let kept, !searching { keptChip(kept) } } }
                 // Pages scroll under the tab bar, so fade them out before it.
@@ -61,7 +62,7 @@ struct RootView: View {
                         .ignoresSafeArea().allowsHitTesting(false)
                 }
                 // Tapping anywhere outside an open search or capture closes it.
-                if (searching && tab != .notes) || capturing {
+                if searching || capturing {
                     Color.black.opacity(searching ? 0.25 : 0.4).ignoresSafeArea()
                         .onTapGesture { searching ? closeSearch(keep: false, clear: false) : endCapture(clear: false) }
                         .transition(.opacity)
@@ -80,8 +81,6 @@ struct RootView: View {
         .animation(Ink.easeOut, value: searching)
         .animation(Ink.easeOut, value: capturing)
         .onChange(of: vault.version) { syncSky() }
-        // A search belongs to the tab it was typed on: the Notes filter doesn't follow you to the map.
-        .onChange(of: tab) { if !searching { query = "" } }
         .onChange(of: phase) { if phase == .active { vault.reload() } }
         .sheet(item: $panel) { p in
             Group {
@@ -129,7 +128,7 @@ struct RootView: View {
 
     private func bottom(_ geo: GeometryProxy) -> some View {
         VStack(spacing: 8) {
-            if searching, tab != .notes { searchResults(geo).transition(.opacity.combined(with: .offset(y: 10))) }
+            if searching { searchResults(geo).transition(.opacity.combined(with: .offset(y: 10))) }
             if panel == nil { toastView }
             if capturing { captureBar }
             else if searching { searchField }
@@ -147,7 +146,7 @@ struct RootView: View {
             Button(action: openSearch) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.system(size: 15)).foregroundStyle(Ink.muted)
-                    Text(query.isEmpty ? (tab == .notes ? "Search notes" : "Search or jump to") : query).font(.read(15)).foregroundStyle(query.isEmpty ? Ink.muted : Ink.text).lineLimit(1)
+                    Text(query.isEmpty ? "Search or jump to" : query).font(.read(15)).foregroundStyle(query.isEmpty ? Ink.muted : Ink.text).lineLimit(1)
                     Spacer()
                 }
                 .padding(.horizontal, 14).frame(height: 48)
@@ -287,7 +286,7 @@ struct RootView: View {
     private var searchField: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(Ink.muted)
-            TextField("", text: $query, prompt: Text(tab == .notes ? "Search notes or a collection" : "Search your memory").foregroundStyle(Ink.faint))
+            TextField("", text: $query, prompt: Text("Search your memory").foregroundStyle(Ink.faint))
                 .font(.read(16)).foregroundStyle(Ink.text).focused($searchFocus).autocorrectionDisabled().textInputAutocapitalization(.never)
                 .submitLabel(.search).onSubmit { if !results.isEmpty { closeSearch(keep: true) } }
             Button { closeSearch(keep: false) } label: { Image(systemName: "xmark").foregroundStyle(Ink.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
@@ -353,7 +352,6 @@ struct RootView: View {
 
     /// The stars behind the results light up while you type, and the camera moves to them.
     private func runSearch() {
-        guard tab != .notes else { return }
         results = vault.search(query)
         let ids = Set(results.compactMap { sky.index[$0.id] })
         sky.match = ids.isEmpty ? nil : ids
@@ -492,109 +490,17 @@ struct RootView: View {
     }
 }
 
-// MARK: Notes
-
-/// Your own notes, sorted into collections: what you read. The rest of the vault is for the AIs.
-struct NotesView: View {
-    @Environment(Vault.self) private var vault
-    /// What's typed in the bottom search bar: on this tab it filters the page instead of searching the map.
-    var filter: String
-    var open: (String) -> Void
-    var next: () -> Void = {}
-    var toast: (String) -> Void = { _ in }
-    @State private var collection: String?
-    @State private var allToday = false
-
-    var body: some View {
-        let mine = vault.notes.filter { $0.kind == .personal }, collections = vault.collections
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if !vault.loaded {
-                    ProgressView().tint(Ink.accent).frame(maxWidth: .infinity).padding(40)
-                } else if !filter.isEmpty {
-                    // A collection's name finds the whole collection: "watch list" lists everything in Watch list.
-                    let named = collections.filter { $0.name.localizedCaseInsensitiveContains(filter) }
-                    let shown = Set(named.flatMap { $0.notes.map(\.id) })
-                    ForEach(named, id: \.name) { group($0.name, $0.notes, inside: true) }
-                    group(named.isEmpty ? "Best matches" : "Other matches", vault.search(filter).filter { $0.kind == .personal && !shown.contains($0.id) })
-                    if named.isEmpty, !vault.search(filter).contains(where: { $0.kind == .personal }) {
-                        Text("No note or collection matches that.").font(.read(14)).foregroundStyle(Ink.muted).padding(40).frame(maxWidth: .infinity)
-                    }
-                } else if let collection {
-                    Button { self.collection = nil } label: {
-                        Text("‹ All notes").font(.read(15)).foregroundStyle(Ink.accent).frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressStyle())
-                    group(collection, collections.first { $0.name == collection }?.notes ?? [], inside: true)
-                } else {
-                    // Today shows its newest few, so a busy day never pushes the collections down.
-                    let today = mine.filter { Calendar.current.isDateInToday($0.modified) }
-                    group("Today", allToday ? today : Array(today.prefix(3)), total: today.count,
-                          action: today.count > 3 ? (allToday ? "Show fewer" : "Show all \(today.count)", { withAnimation(Ink.easeOut) { allToday.toggle() } }) : nil)
-                    if !collections.isEmpty {
-                        Section {
-                            ForEach(collections, id: \.name) { c in
-                                Button { collection = c.name; haptic(.selection) } label: { CollectionCard(name: c.name, notes: c.notes) }
-                                    .buttonStyle(PressStyle()).padding(.bottom, 2)
-                            }
-                        } header: { header("Collections", collections.count) }
-                    }
-                    group("Unsorted", mine.filter { $0.collection == nil }, action: ("Sort", sortUnsorted))
-                    if mine.isEmpty {
-                        Text("Nothing here yet. Tap + to write a note; it finds its own collection.").font(.read(14)).foregroundStyle(Ink.muted)
-                            .multilineTextAlignment(.center).padding(40).frame(maxWidth: .infinity)
-                    }
-                }
-            }
-            .padding(.horizontal, 20).padding(.bottom, 200)
-        }
-        .scrollDismissesKeyboard(.immediately)
-        .refreshable { vault.reload() }
-        // Inside a collection, a swipe right goes back to all notes.
-        .swipe(left: next, right: collection == nil || !filter.isEmpty ? nil : { collection = nil }, follow: collection == nil ? 0.35 : 1)
-        .accessibilityIdentifier("notes")
-    }
-
-    private func header(_ title: String, _ count: Int, action: (label: String, run: () -> Void)? = nil) -> some View {
-        HStack(spacing: 10) {
-            Text(title).font(.read(15, .semibold)).foregroundStyle(Ink.muted)
-            Text("\(count)").font(.read(15)).foregroundStyle(Ink.faint)
-            Spacer()
-            if let action {
-                Button(action.label, action: action.run).font(.read(15)).foregroundStyle(Ink.accent)
-                    .frame(minHeight: 44).contentShape(Rectangle()).buttonStyle(PressStyle())
-            }
-        }
-        .padding(.top, 32).padding(.bottom, 4)
-    }
-
-    /// Try the rules again on everything in Unsorted, as atlas.py `sort_unsorted` does on the Mac.
-    private func sortUnsorted() {
-        do { let n = try vault.sortUnsorted(); haptic(n > 0 ? .success : .light); toast(n > 0 ? "Sorted \(n) note\(n == 1 ? "" : "s")." : "Nothing else fits a collection yet.") }
-        catch { toast(error.localizedDescription) }
-    }
-
-    /// `inside`: the notes of one collection, so their cards don't repeat its name.
-    @ViewBuilder private func group(_ title: String, _ notes: [Note], inside: Bool = false, total: Int? = nil, action: (label: String, run: () -> Void)? = nil) -> some View {
-        if !notes.isEmpty {
-            Section {
-                ForEach(notes.map { (key: title + $0.id, note: $0) }, id: \.key) { row in
-                    Button { open(row.note.id) } label: {
-                        NoteCard(note: row.note, meta: inside ? ago(row.note.modified) : "\((row.note.collection ?? "Unsorted")) · \(ago(row.note.modified))")
-                    }
-                    .buttonStyle(PressStyle()).padding(.bottom, 2)
-                }
-            } header: { header(title, total ?? notes.count, action: action) }
-        }
-    }
-}
-
 struct CollectionCard: View {
+    @Environment(Vault.self) private var vault
     var name: String
     var notes: [Note]
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(name).font(.display(20, .bold)).foregroundStyle(Ink.text).multilineTextAlignment(.leading)
+            // The dot is the colour its constellation has on the map.
+            HStack(spacing: 8) {
+                Spark(color: collectionColor(name, in: vault.collections.map(\.name).sorted()), size: 10)
+                Text(name).font(.display(20, .bold)).foregroundStyle(Ink.text).multilineTextAlignment(.leading)
+            }
             Text(notes.prefix(4).map(\.title).joined(separator: " · ")).font(.read(13)).foregroundStyle(Ink.muted).lineLimit(2).multilineTextAlignment(.leading)
             Text("\(notes.count) note\(notes.count == 1 ? "" : "s") · \(ago(notes[0].modified))").font(.read(13)).foregroundStyle(Ink.faint)
         }
@@ -610,6 +516,7 @@ struct CollectionCard: View {
 struct LibraryView: View {
     @Environment(Vault.self) private var vault
     var hidden: Set<Kind> = []
+    @Binding var collection: String?
     var open: (String) -> Void
     var today: () -> Void = {}
     var toast: (String) -> Void = { _ in }
@@ -617,6 +524,11 @@ struct LibraryView: View {
     @State private var picking = false
     @State private var pickError: String?
     @State private var allDue = false
+    /// Library sorts by type, or your own notes by collection; the choice stays.
+    @AppStorage("library.byCollection") private var byCollection = false
+    @State private var allToday = false
+    @State private var moving: Note?
+    @State private var newName = ""
 
     var body: some View {
         ScrollView {
@@ -641,8 +553,11 @@ struct LibraryView: View {
                 .background(Ink.plate, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.top, 12)
                 .submitLabel(.search)
+                grouping
                 if !vault.loaded {
                     ProgressView().tint(Ink.accent).frame(maxWidth: .infinity).padding(40)
+                } else if byCollection {
+                    collections
                 } else if !filter.isEmpty {
                     group("Best matches", vault.search(filter).filter { !hidden.contains($0.kind) })
                 } else if vault.notes.isEmpty {
@@ -667,6 +582,11 @@ struct LibraryView: View {
         .scrollDismissesKeyboard(.immediately)
         .refreshable { vault.reload() }
         .accessibilityIdentifier("library")
+        .alert("New collection", isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Move") { if let n = moving { move(n, to: newName) } }
+        }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             do { try vault.connect(folder: result.get()); pickError = nil } catch { pickError = error.localizedDescription }
         }
@@ -696,31 +616,120 @@ struct LibraryView: View {
         .padding(.top, 14)
     }
 
-    private func header(_ title: String, _ count: Int) -> some View {
+    private var grouping: some View {
+        HStack(spacing: 6) {
+            ForEach([false, true], id: \.self) { on in
+                Button { if byCollection != on { withAnimation(Ink.easeOut) { byCollection = on; collection = nil }; haptic(.selection) } } label: {
+                    Text(on ? "Collections" : "Types").font(.read(14, byCollection == on ? .semibold : .regular))
+                        .foregroundStyle(byCollection == on ? Ink.text : Ink.muted)
+                        .padding(.horizontal, 14).frame(height: 34)
+                        .background(byCollection == on ? Ink.raised : Ink.plate, in: Capsule())
+                        .frame(height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle()).accessibilityAddTraits(byCollection == on ? .isSelected : [])
+            }
+            Spacer()
+        }
+        .padding(.top, 8)
+    }
+
+    /// Your own notes by collection: Today, each collection, and what is still Unsorted.
+    @ViewBuilder private var collections: some View {
+        let mine = vault.notes.filter { $0.kind == .personal }, all = vault.collections
+        if !filter.isEmpty {
+            // A collection's name finds the whole collection: "watch list" lists everything in Watch list.
+            let named = all.filter { $0.name.localizedCaseInsensitiveContains(filter) }
+            let shown = Set(named.flatMap { $0.notes.map(\.id) }), rest = vault.search(filter).filter { $0.kind == .personal && !shown.contains($0.id) }
+            ForEach(named, id: \.name) { group($0.name, $0.notes, inside: true) }
+            group(named.isEmpty ? "Best matches" : "Other matches", rest)
+            if named.isEmpty, rest.isEmpty {
+                Text("No note or collection matches that.").font(.read(14)).foregroundStyle(Ink.muted).padding(40).frame(maxWidth: .infinity)
+            }
+        } else if let collection {
+            Button { self.collection = nil } label: {
+                Text("‹ All collections").font(.read(15)).foregroundStyle(Ink.accent).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle()).padding(.top, 12)
+            group(collection, all.first { $0.name == collection }?.notes ?? [], inside: true)
+        } else {
+            // Today shows its newest few, so a busy day never pushes the collections down.
+            let today = mine.filter { Calendar.current.isDateInToday($0.modified) }
+            group("Today", allToday ? today : Array(today.prefix(3)), total: today.count,
+                  action: today.count > 3 ? (allToday ? "Show fewer" : "Show all \(today.count)", { withAnimation(Ink.easeOut) { allToday.toggle() } }) : nil)
+            if !all.isEmpty {
+                Section {
+                    ForEach(all, id: \.name) { c in
+                        Button { collection = c.name; haptic(.selection) } label: { CollectionCard(name: c.name, notes: c.notes) }
+                            .buttonStyle(PressStyle()).padding(.bottom, 2)
+                    }
+                } header: { header("Collections", all.count) }
+            }
+            group("Unsorted", mine.filter { $0.collection == nil }, action: ("Sort", sortUnsorted))
+            if mine.isEmpty {
+                Text("No notes yet. Tap the pencil to write one; it finds its own collection.").font(.read(14)).foregroundStyle(Ink.muted)
+                    .multilineTextAlignment(.center).padding(40).frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func header(_ title: String, _ count: Int, action: (label: String, run: () -> Void)? = nil) -> some View {
         HStack(spacing: 10) {
             Text(title).font(.read(15, .semibold)).foregroundStyle(Ink.muted)
             Text("\(count)").font(.read(15)).foregroundStyle(Ink.faint)
             Spacer()
+            if let action {
+                Button(action.label, action: action.run).font(.read(15)).foregroundStyle(Ink.accent)
+                    .frame(minHeight: 44).contentShape(Rectangle()).buttonStyle(PressStyle())
+            }
         }
         .padding(.top, 32).padding(.bottom, 4)
     }
 
-    @ViewBuilder private func group(_ title: String, _ notes: [Note], leave: (label: String, key: (Note) -> String)? = nil) -> some View {
+    /// `inside`: the notes of one collection, so their cards don't repeat its name. Touch and hold a note of your own
+    /// to file it in another collection.
+    @ViewBuilder private func group(_ title: String, _ notes: [Note], inside: Bool = false, total: Int? = nil,
+                                    action: (label: String, run: () -> Void)? = nil, leave: (label: String, key: (Note) -> String)? = nil) -> some View {
         if !notes.isEmpty {
             Section {
                 // A note can sit in two groups (recent and its type), so each row is keyed by group too.
                 ForEach(notes.map { (key: title + $0.id, note: $0) }, id: \.key) { row in
-                    Button { open(row.note.id) } label: { NoteCard(note: row.note) }.buttonStyle(PressStyle()).padding(.bottom, 2)
-                        .contextMenu {
-                            if let leave {
-                                Button(leave.label, systemImage: "checkmark") {
-                                    do { try vault.dismiss(leave.key(row.note)) } catch { toast(error.localizedDescription) }
+                    let n = row.note
+                    Button { open(n.id) } label: {
+                        NoteCard(note: n, meta: byCollection && !inside ? "\(n.collection ?? "Unsorted") · \(ago(n.modified))" : inside ? ago(n.modified) : nil)
+                    }
+                    .buttonStyle(PressStyle()).padding(.bottom, 2)
+                    .contextMenu {
+                        if n.kind == .personal {
+                            Menu("Move to collection", systemImage: "folder") {
+                                ForEach(vault.collections.map(\.name).sorted(), id: \.self) { name in
+                                    Button { move(n, to: name) } label: { if name == n.collection { Label(name, systemImage: "checkmark") } else { Text(name) } }
                                 }
+                                Button("Unsorted") { move(n, to: "") }
+                                Button("New collection…", systemImage: "plus") { newName = ""; moving = n }
                             }
                         }
+                        if let leave {
+                            Button(leave.label, systemImage: "checkmark") {
+                                do { try vault.dismiss(leave.key(n)) } catch { toast(error.localizedDescription) }
+                            }
+                        }
+                    }
                 }
-            } header: { header(title, notes.count) }
+            } header: { header(title, total ?? notes.count, action: action) }
         }
+    }
+
+    private func move(_ note: Note, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard name != (note.collection ?? "") else { return }
+        do { try vault.move(note, to: name); haptic(.success); toast(name.isEmpty ? "Moved to Unsorted." : "Moved to \(name).") }
+        catch { toast(error.localizedDescription) }
+    }
+
+    /// Try the rules again on everything in Unsorted, as atlas.py `sort_unsorted` does on the Mac.
+    private func sortUnsorted() {
+        do { let n = try vault.sortUnsorted(); haptic(n > 0 ? .success : .light); toast(n > 0 ? "Sorted \(n) note\(n == 1 ? "" : "s")." : "Nothing else fits a collection yet.") }
+        catch { toast(error.localizedDescription) }
     }
 
     /// The Mac's Due list: tick a task here and its line in the note flips.

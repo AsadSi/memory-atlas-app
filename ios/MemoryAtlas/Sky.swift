@@ -40,6 +40,7 @@ final class Sky {
     @ObservationIgnored private var anchors: [Kind: CGPoint] = [:]
     /// Where each collection of personal notes gathers: a small ring around the personal constellation.
     @ObservationIgnored private var collections: [String: CGPoint] = [:]
+    @ObservationIgnored private var names: [String] = []
     @ObservationIgnored private var last = 0.0
     @ObservationIgnored private let background: [(x: Double, y: Double, z: Double, s: Double, p: Double)] =
         (0..<140).map { _ in (.random(in: -1...1), .random(in: -1...1), pow(.random(in: 0...1), 2), .random(in: 0.2...1.3), .random(in: 0...6.28)) }
@@ -60,8 +61,8 @@ final class Sky {
             let a = Double(i - 1) / Double(max(kinds.count - 1, 1)) * .pi * 2 - .pi / 2
             anchors[k] = CGPoint(x: cos(a) * rx, y: sin(a) * ry)
         }
-        let names = Set(notes.compactMap { $0.kind == .personal ? $0.collection : nil }).sorted(), mid = anchors[.personal] ?? .zero
-        let ring = 50 + Double(names.count) * 16
+        names = Set(notes.compactMap { $0.kind == .personal ? $0.collection : nil }).sorted()
+        let mid = anchors[.personal] ?? .zero, ring = 80 + Double(names.count) * 22
         collections = Dictionary(uniqueKeysWithValues: names.enumerated().map { i, c in
             let a = Double(i) / Double(names.count) * .pi * 2
             return (c, CGPoint(x: mid.x + cos(a) * ring, y: mid.y + sin(a) * ring))
@@ -99,15 +100,20 @@ final class Sky {
         (s.kind == .personal ? s.collection.flatMap { collections[$0] } : nil) ?? anchors[s.kind] ?? .zero
     }
 
-    /// The point a fraction p of the way along a path through these points.
-    static func along(_ points: [CGPoint], _ p: Double) -> CGPoint {
-        let seg = zip(points, points.dropFirst()).map { hypot($1.x - $0.x, $1.y - $0.y) }
-        var r = p * seg.reduce(0, +)
-        for (i, d) in seg.enumerated() {
-            if r <= d { let q = d > 0 ? r / d : 0; return CGPoint(x: points[i].x + (points[i + 1].x - points[i].x) * q, y: points[i].y + (points[i + 1].y - points[i].y) * q) }
-            r -= d
+    /// The lines of a minimum spanning tree through these points (Prim's), as index pairs.
+    static func tree(_ points: [CGPoint]) -> [(Int, Int)] {
+        guard points.count > 1 else { return [] }
+        var inTree = [true] + Array(repeating: false, count: points.count - 1), out: [(Int, Int)] = []
+        var best = points.map { hypot($0.x - points[0].x, $0.y - points[0].y) }, from = Array(repeating: 0, count: points.count)
+        for _ in 1..<points.count {
+            guard let j = points.indices.filter({ !inTree[$0] }).min(by: { best[$0] < best[$1] }) else { break }
+            inTree[j] = true; out.append((from[j], j))
+            for i in points.indices where !inTree[i] {
+                let d = hypot(points[i].x - points[j].x, points[i].y - points[j].y)
+                if d < best[i] { best[i] = d; from[i] = j }
+            }
         }
-        return points.last ?? .zero
+        return out
     }
 
     /// Visible personal stars, by collection.
@@ -135,7 +141,9 @@ final class Sky {
             stars[ia].vx += dx * s; stars[ia].vy += dy * s; stars[ib].vx -= dx * s; stars[ib].vy -= dy * s
         }
         for i in stars.indices {
-            let anchor = home(stars[i]), pull = stars[i].deg > 2 ? 0.008 : 0.05
+            // Notes in a collection hold to it harder, so each one reads as its own cluster.
+            let grouped = stars[i].kind == .personal && stars[i].collection != nil
+            let anchor = home(stars[i]), pull = grouped ? (stars[i].deg > 2 ? 0.03 : 0.08) : stars[i].deg > 2 ? 0.008 : 0.05
             stars[i].vx += (anchor.x - stars[i].x) * pull * a; stars[i].vy += (anchor.y - stars[i].y) * pull * a
             stars[i].vx *= 0.6; stars[i].vy *= 0.6
             stars[i].x += stars[i].vx; stars[i].y += stars[i].vy
@@ -287,28 +295,38 @@ final class Sky {
             }
         }
 
-        // Each collection: a faint dashed line through its stars, and its name above them. The one holding the
-        // star in focus lights up, its dashes flow and a spark runs through it, as a focused link does.
+        // Each collection is drawn as a constellation in its own colour: lines joining its nearest stars (a minimum
+        // spanning tree, so no line crosses the cluster), a ring on each member, and its name and size above. The one
+        // holding the star in focus lights up and sparks run along its lines.
         let groups = constellations
         for (name, ids) in groups {
-            let sorted = ids.sorted { stars[$0].title < stars[$1].title }, v = sorted.map { stars[$0].vis }.min() ?? 0
-            if sorted.count > 1 {
-                let points = sorted.map { toScreen(stars[$0].x, stars[$0].y) }, hot = lead.map(sorted.contains) ?? false
-                var line = Path(); line.addLines(points)
-                ctx.opacity = v * (hot ? 0.8 : focus != nil ? 0.06 : 0.32)
-                ctx.stroke(line, with: .color(Kind.personal.color),
-                           style: StrokeStyle(lineWidth: (hot ? 1.2 : 0.9) * sqrt(k), dash: [3, 4], dashPhase: hot && !reduced ? -t * 12 : 0))
+            let v = ids.map { stars[$0].vis }.min() ?? 0, hot = lead.map(ids.contains) ?? false, c = collectionColor(name, in: names)
+            let points = ids.map { toScreen(stars[$0].x, stars[$0].y) }
+            let base = v * (hot ? 0.9 : focus != nil ? 0.08 : 0.5)
+            for (a, b) in Sky.tree(points) {
+                var line = Path(); line.move(to: points[a]); line.addLine(to: points[b])
+                ctx.opacity = base
+                ctx.stroke(line, with: .color(c), style: StrokeStyle(lineWidth: (hot ? 1.5 : 1.1) * sqrt(k), lineCap: .round))
                 if hot, !reduced {
-                    let p = (t * 0.22).truncatingRemainder(dividingBy: 1), q = Sky.along(points, p)
+                    let p = (t * 0.35 + Double(a * 3 + b) / 7).truncatingRemainder(dividingBy: 1)
+                    let q = CGPoint(x: points[a].x + (points[b].x - points[a].x) * p, y: points[a].y + (points[b].y - points[a].y) * p)
                     ctx.opacity = v * sin(p * .pi)
                     ctx.fill(Path(ellipseIn: CGRect(x: q.x - 1.7 * sqrt(k), y: q.y - 1.7 * sqrt(k), width: 3.4 * sqrt(k), height: 3.4 * sqrt(k))), with: .color(.white))
                     busy = true
                 }
             }
-            if k > 0.45 {
-                let top = toScreen(sorted.map { stars[$0].x }.reduce(0, +) / Double(sorted.count), sorted.map { stars[$0].y }.min() ?? 0)
-                ctx.opacity = 0.75 * v * (focus == nil ? 1 : 0.3)
-                ctx.draw(ctx.resolve(Text(name).font(.read(11, .medium)).foregroundColor(Kind.personal.color)), at: CGPoint(x: top.x, y: top.y - 22), anchor: .bottom)
+            for (j, i) in ids.enumerated() {
+                let rr = stars[i].r * stars[i].grow * k * 2.3 + 3
+                ctx.opacity = base * 0.9
+                ctx.stroke(Path(ellipseIn: CGRect(x: points[j].x - rr, y: points[j].y - rr, width: rr * 2, height: rr * 2)), with: .color(c), lineWidth: 1)
+            }
+            if k > 0.3 {
+                let top = CGPoint(x: points.map(\.x).reduce(0, +) / Double(points.count), y: points.map(\.y).min() ?? 0)
+                ctx.opacity = v * (focus == nil || hot ? 0.95 : 0.3)
+                var shadow = ctx
+                shadow.addFilter(.shadow(color: .black.opacity(0.9), radius: 3))
+                shadow.draw(ctx.resolve(Text("\(name.uppercased())  \(ids.count)").font(.read(11, .semibold)).tracking(1.2).foregroundColor(c)),
+                            at: CGPoint(x: top.x, y: top.y - 26 * max(k, 0.6)), anchor: .bottom)
             }
         }
 
@@ -347,6 +365,8 @@ final class Sky {
         guard let f = selected ?? spot else { return match }
         var set: Set<Int> = [f]
         for (a, b) in edges { if a == f { set.insert(b) }; if b == f { set.insert(a) } }
+        // A star in a collection keeps its whole constellation lit.
+        if stars[f].kind == .personal, let c = stars[f].collection { set.formUnion(stars.indices.filter { stars[$0].kind == .personal && stars[$0].collection == c }) }
         return set
     }
 

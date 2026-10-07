@@ -20,8 +20,12 @@ and starts the local service itself if it is not running. The script builds a
 
 ## Everyday notes
 
-- **Notes first:** the first tab (on the Mac and the iPhone) is your personal notes: Today, your collections, and
-  Unsorted. The rest of the vault is mainly for Claude and Codex and sits in the other tabs.
+- **Atlas first:** the app opens on the star map (Mac and iPhone). Each collection is a constellation in its own
+  colour, with lines between its nearest stars, a ring on each member and its name and size above it; stars without
+  a ring are Unsorted.
+- **Library › Collections:** the Library's *Types / Collections* switch shows your own notes as Today, your
+  collections (each with its constellation's colour) and Unsorted. On the iPhone, touch and hold one of your notes to
+  move it to another collection.
 - **New note:** ⌥Space from any app, ⌘N in the window, the menu-bar ✦, or + on the iPhone. The first line is the
   title, the lines under it the text.
 - **Collections sort themselves**, with no AI: a note goes where your notes starting with the same word are
