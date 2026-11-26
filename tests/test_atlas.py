@@ -145,6 +145,7 @@ def test_vault_marker_records_who_wrote_it(atlas):
     assert json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))["by"] == "you"
 
 
+@pytest.mark.skipif(not MODELS.exists(), reason="embedding model not installed")
 def test_auto_link_on_create_only(atlas):
     text = "Sourdough bread baking: feed the starter, autolyse the flour and water, stretch and fold, cold proof overnight, bake in a dutch oven at 250C."
     a = atlas.save_note({"title": "Sourdough method", "kind": "personal", "body": text})
