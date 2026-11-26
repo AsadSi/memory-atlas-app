@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import struct
+import sys
 import unicodedata
 from pathlib import Path
 
@@ -66,10 +67,15 @@ def dot(a, b): return sum(x * y for x, y in zip(a, b))
 
 
 _model = None
+_warned = False
 def model(data_dir: Path) -> Potion | None:
-    global _model
+    global _model, _warned
     folder = data_dir / "models" / "potion-base-8M"
     if _model is None and (folder / "model.safetensors").is_file(): _model = Potion(folder)
+    if _model is None and not _warned:
+        _warned = True  # stderr only: stdout is the MCP protocol channel
+        print(f"Memory Atlas: no search model in {folder}; meaning-based search is off. "
+              "Run `python3 scripts/install.py` to download it.", file=sys.stderr)
     return _model
 
 

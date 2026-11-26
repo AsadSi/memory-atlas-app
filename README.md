@@ -112,7 +112,11 @@ tester, then get each build without review. Builds expire after 90 days.
 
 `python3 scripts/install.py` adds the `memory-atlas` stdio MCP server to Claude Code and
 Codex and adds a short user-level instruction telling both assistants to use
-the shared memory. Existing configuration is backed up before it changes.
+the shared memory. Existing configuration is backed up before it changes. It also downloads the
+potion-base-8M search model (`tokenizer.json`, `model.safetensors`) from Hugging Face into
+`~/Documents/Memory Atlas/models/potion-base-8M`; without it search matches words only and
+the MCP server says so on stderr. In `~/.claude/CLAUDE.md` it replaces only a `## Memory`
+section, up to the next heading, and leaves the rest of the file alone.
 Restart Claude Code and Codex after setup.
 
 This environment could not write to the read-only `~/.codex/config.toml`.
