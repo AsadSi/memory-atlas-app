@@ -888,6 +888,7 @@ def run_tool(name, a, agent=None, session=None):
 
 
 APP_URL = "http://127.0.0.1:8764"
+APP_BUNDLE = "local.memoryatlas.app"
 
 
 def call_app(name, args):
@@ -900,7 +901,10 @@ def call_app(name, args):
             with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read())
         except urllib.error.HTTPError as e: raise ValueError(json.loads(e.read() or b"{}").get("error", str(e)))
         except (urllib.error.URLError, ConnectionError):
-            if attempt == 0: subprocess.run(["open", "-g", "-b", "local.memoryatlas.app"], check=False)
+            if attempt == 0 and subprocess.run(["open", "-g", "-b", APP_BUNDLE], check=False, capture_output=True).returncode != 0:
+                # `open -b` fails at once when no app has this bundle id: say so now instead of waiting 10 s.
+                raise ValueError(f"The Memory Atlas app ({APP_BUNDLE}) isn't installed on this Mac, and with "
+                                 f"{VAULT_SETTING} set only the app may touch the vault. Build and open it with ./run-native.sh.")
             time.sleep(0.25)
     raise ValueError("The Memory Atlas app isn't running and didn't start. Open it and try again.")
 
