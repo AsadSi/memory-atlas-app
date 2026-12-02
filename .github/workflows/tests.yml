@@ -4,23 +4,33 @@ on:
   pull_request:
 jobs:
   python:
-    runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python: ["3.9", "3.13"]
+        include:
+          # The Mac app runs atlas.py with macOS's own /usr/bin/python3 (3.9), so test that one.
+          - os: macos-latest
+            python: system
+          - os: ubuntu-latest
+            python: "3.13"
+    runs-on: ${{ matrix.os }}
+    name: python ${{ matrix.python }} (${{ matrix.os }})
     env:
       MEMORY_ATLAS_HOME: ${{ github.workspace }}/.ci-data
       MEMORY_ATLAS_TEST_MODELS: ${{ github.workspace }}/.ci-data/models
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        if: matrix.python != 'system'
         with:
           python-version: ${{ matrix.python }}
+      - name: Pick the interpreter
+        run: echo "PY=$([ '${{ matrix.python }}' = system ] && echo /usr/bin/python3 || echo python)" >> "$GITHUB_ENV"
       - uses: actions/cache@v4
         with:
           path: .ci-data/models
           key: potion-base-8M
       - name: Download the search model
-        run: python -c "import sys; sys.path.insert(0, 'scripts'); import install; sys.exit(0 if install.install_model() else 1)"
-      - run: pip install pytest
-      - run: pytest tests -q
+        run: $PY -c "import sys; sys.path.insert(0, 'scripts'); import install; sys.exit(0 if install.install_model() else 1)"
+      - run: $PY -m venv .venv && .venv/bin/pip install -q pytest && .venv/bin/python --version
+      - run: .venv/bin/python -m pytest tests -q
