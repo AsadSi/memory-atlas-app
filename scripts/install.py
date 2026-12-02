@@ -71,9 +71,7 @@ def install_claude_memory_instructions():
     path.parent.mkdir(parents=True,exist_ok=True)
     text=path.read_text() if path.exists() else ""
     section="""## Memory Atlas
-Memory Atlas (`memory-atlas` MCP) is the shared source of durable memory for Claude and Codex. Search it when preferences, project context, or previous decisions could matter. Save concise durable facts when useful; update the matching memory and link related ideas. Do not save transient status unless it is clearly labeled and kept current. The local app shows and can undo saved changes.
-
-New project: `/start-project`."""
+Memory Atlas (`memory-atlas` MCP) is the shared source of durable memory for Claude and Codex. Search it when preferences, project context, or previous decisions could matter. Save concise durable facts when useful; update the matching memory and link related ideas. Do not save transient status unless it is clearly labeled and kept current. The local app shows and can undo saved changes."""
     replaced=None if "## Memory Atlas" in text else replace_memory_section(text,section)
     if replaced is not None:
         backup(path)

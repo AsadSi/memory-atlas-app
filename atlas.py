@@ -233,7 +233,8 @@ def search_notes(query="", kind="all", limit=100):
     terms = [t for t in re.findall(r"[\w-]+", query, flags=re.UNICODE) if t.casefold() not in STOPWORDS] or re.findall(r"[\w-]+", query, flags=re.UNICODE)
     if terms:
         # Any term may match; bm25 ranks notes holding more of them, and a title hit counts 8x a body hit.
-        match = " OR ".join('"' + t + '"*' for t in terms)
+        # Prefix matching only from 3 letters: "he"* would match every word starting with he (help, hello...).
+        match = " OR ".join('"' + t + '"' + ("*" if len(t) >= 3 else "") for t in terms)
         where.append("note_search MATCH ?"); params.append(match)
     if kind and kind != "all": where.append("n.kind=?"); params.append(kind)
     sql = "SELECT n.id,n.title,n.body,n.kind,n.collection,n.source,n.created_at,n.updated_at FROM notes n"
@@ -875,9 +876,11 @@ def run_tool(name, a, agent=None, session=None):
                 result=brief(a.get("topic",""),min(int(a.get("limit",10)),25),min(int(a.get("max_chars",4000)),20000)); touched=[f["id"] for f in result["facts"]]; act="brief"
             elif name=="memory_read":
                 result=get_note(a.get("id","")) if a.get("id") else None
-                if result is None and a.get("title"):
-                    db=connect(); row=db.execute("SELECT id FROM notes WHERE title=? COLLATE NOCASE",(a["title"],)).fetchone(); db.close(); result=get_note(row["id"]) if row else None
-                result=read_capped(result,a.get("offset",0),a.get("max_chars",MAX_READ)); touched=[result["id"]] if result else []; act="read"
+                title=a.get("title") or a.get("id")  # assistants often pass a title as the id
+                if result is None and title:
+                    db=connect(); row=db.execute("SELECT id FROM notes WHERE title=? COLLATE NOCASE",(title,)).fetchone(); db.close(); result=get_note(row["id"]) if row else None
+                if result is None: raise ValueError(f"No memory with id {a.get('id')!r}" + (f" or title {a.get('title')!r}" if a.get("title") else "") + ". Use memory_search to find it.")
+                result=read_capped(result,a.get("offset",0),a.get("max_chars",MAX_READ)); touched=[result["id"]]; act="read"
             elif name=="memory_save": result=save_note(a); touched=[result["id"]]; act="save"
             elif name=="memory_undo": result=undo_last(a.get("id")); touched=[result["id"]] if result and result.get("id") else []; act="undo"
             else: raise ValueError("unknown tool")

@@ -1,0 +1,26 @@
+name: tests
+on:
+  push:
+  pull_request:
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.9", "3.13"]
+    env:
+      MEMORY_ATLAS_HOME: ${{ github.workspace }}/.ci-data
+      MEMORY_ATLAS_TEST_MODELS: ${{ github.workspace }}/.ci-data/models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/cache@v4
+        with:
+          path: .ci-data/models
+          key: potion-base-8M
+      - name: Download the search model
+        run: python -c "import sys; sys.path.insert(0, 'scripts'); import install; sys.exit(0 if install.install_model() else 1)"
+      - run: pip install pytest
+      - run: pytest tests -q

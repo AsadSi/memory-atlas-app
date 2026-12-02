@@ -1,4 +1,0 @@
-[mcp_servers.memory-atlas]
-command = "/opt/homebrew/bin/python3"
-args = ["/path/to/memory-atlas/atlas.py", "mcp"]
-cwd = "/path/to/memory-atlas"

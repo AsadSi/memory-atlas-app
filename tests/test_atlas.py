@@ -8,7 +8,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
-MODELS = Path.home() / "Documents" / "Memory Atlas" / "models"
+# The search model, if installed; CI points MEMORY_ATLAS_TEST_MODELS at the one it downloads.
+MODELS = Path(os.environ.get("MEMORY_ATLAS_TEST_MODELS", Path.home() / "Documents" / "Memory Atlas" / "models"))
 
 
 @pytest.fixture
@@ -241,3 +242,16 @@ def test_installer_handles_missing_claude_md(tmp_path, monkeypatch):
     monkeypatch.setattr(install, "HOME", tmp_path)
     install.install_claude_memory_instructions()
     assert "## Memory Atlas" in (tmp_path / ".claude" / "CLAUDE.md").read_text()
+
+
+def test_short_words_only_match_whole_words(atlas):
+    atlas.save_note({"title": "Deploy rule", "kind": "rule", "body": "Run the restore drill on the helper box first."})
+    assert atlas.search_notes("does he like it") == []  # "he" must not prefix-match "helper"
+    assert [r["title"] for r in atlas.search_notes("helpe")] == ["Deploy rule"]
+
+
+def test_read_of_a_missing_memory_says_so(atlas):
+    n = atlas.save_note({"title": "Coffee", "kind": "personal", "body": "Oat flat white."})
+    assert atlas.run_tool("memory_read", {"title": "coffee"})["id"] == n["id"]
+    assert atlas.run_tool("memory_read", {"id": "Coffee"})["id"] == n["id"]
+    with pytest.raises(ValueError, match="memory_search"): atlas.run_tool("memory_read", {"id": "n-nope"})
